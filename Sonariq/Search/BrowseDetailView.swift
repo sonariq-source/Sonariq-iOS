@@ -9,6 +9,7 @@ struct BrowseDetailView: View {
     @State private var result: BrowseResult?
     @State private var loading = true
     @State private var error: String?
+    @StateObject private var downloader = CollectionDownloader()
 
     var body: some View {
         ZStack {
@@ -58,6 +59,8 @@ struct BrowseDetailView: View {
                                     .cornerRadius(12)
                             }
                             .buttonStyle(.plain)
+
+                            downloadAllButton(tracks: result.tracks)
                         }
                     }
                     .listRowBackground(Theme.surface)
@@ -107,10 +110,65 @@ struct BrowseDetailView: View {
         .task { await load() }
     }
 
+    /// Stateful download-all button: offers the download, shows progress
+    /// while it runs, and settles into the saved state once every track is
+    /// in the cache.
+    @ViewBuilder
+    private func downloadAllButton(tracks: [RemoteTrack]) -> some View {
+        switch downloader.state {
+        case .saved:
+            Label("Saved for offline", systemImage: "checkmark.circle.fill")
+                .bold()
+                .foregroundColor(Theme.cyan)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Theme.surface2)
+                .cornerRadius(12)
+        case .downloading(let done, let total):
+            HStack(spacing: 10) {
+                ProgressView().tint(Theme.coral)
+                Text("Downloading \(done) of \(total)")
+                    .bold()
+                    .foregroundColor(Theme.text)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Theme.surface2)
+            .cornerRadius(12)
+        case .partial(let failed):
+            Button {
+                downloader.downloadAll(tracks: tracks)
+            } label: {
+                Label("Retry \(failed) failed", systemImage: "arrow.clockwise")
+                    .bold()
+                    .foregroundColor(Theme.coral)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Theme.surface2)
+                    .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
+        case .idle:
+            Button {
+                downloader.downloadAll(tracks: tracks)
+            } label: {
+                Label("Download all", systemImage: "arrow.down.circle")
+                    .bold()
+                    .foregroundColor(Theme.text)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Theme.surface2)
+                    .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private func load() async {
         do {
             result = try await InnerTube.shared.browse(browseId: item.browseId)
             loading = false
+            if let result { downloader.refresh(tracks: result.tracks) }
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription
                 ?? "Couldn't open this page."
