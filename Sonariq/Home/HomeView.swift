@@ -13,7 +13,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                LiveThemeBackground()
                 if authorized {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {

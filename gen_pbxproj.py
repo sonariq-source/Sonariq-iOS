@@ -51,6 +51,10 @@ SWIFT = [
     ("RemoteArtwork.swift", "UI", [APP]),
     ("SearchView.swift", "Search", [APP]),
     ("BrowseDetailView.swift", "Search", [APP]),
+    ("LiveTheme.swift", "UI", [APP]),
+    ("SettingsView.swift", "UI", [APP]),
+    ("VinylDiscView.swift", "Player", [APP]),
+    ("CollectionDownloader.swift", "Engine", [APP]),
 ]
 SUBGROUPS = ["Models", "Library", "Player", "Lyrics", "Audio", "UI", "Home",
              "Queue", "LiveActivity", "Engine", "Search"]

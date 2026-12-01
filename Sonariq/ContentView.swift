@@ -19,6 +19,8 @@ struct ContentView: View {
                     .optionalBadge(player.queue.count)
                 EqualizerView()
                     .tabItem { Label("Equalizer", systemImage: "slider.horizontal.3") }
+                SettingsView()
+                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }
             }
             .tint(Theme.coral)
 

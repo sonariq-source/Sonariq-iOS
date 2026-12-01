@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A1B200000000000000000058"
+               BlueprintIdentifier = "A1B200000000000000000060"
                BuildableName = "Sonariq.app"
                BlueprintName = "Sonariq"
                ReferencedContainer = "container:Sonariq.xcodeproj">
@@ -29,7 +29,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A1B200000000000000000059"
+               BlueprintIdentifier = "A1B200000000000000000061"
                BuildableName = "SonariqWidget.appex"
                BlueprintName = "SonariqWidget"
                ReferencedContainer = "container:Sonariq.xcodeproj">
