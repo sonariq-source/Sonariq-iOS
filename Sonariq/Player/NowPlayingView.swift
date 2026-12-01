@@ -42,17 +42,27 @@ struct MiniPlayerView: View {
 }
 
 /// Full now-playing screen: artwork, progress, transport, lyrics entry.
+/// The artwork area follows the player style picked in Settings:
+/// standard artwork, or the vinyl disc.
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerService
+    @AppStorage("playerStyle") private var playerStyle = PlayerStyle.standard.rawValue
+
+    private var isVinyl: Bool { playerStyle == PlayerStyle.vinyl.rawValue }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                LiveThemeBackground()
                 if let song = player.currentSong {
                     VStack(spacing: 20) {
-                        ArtworkLarge(song: song)
-                            .padding(.top)
+                        if isVinyl {
+                            VinylDiscView(song: song)
+                                .padding(.top)
+                        } else {
+                            ArtworkLarge(song: song)
+                                .padding(.top)
+                        }
 
                         VStack(spacing: 4) {
                             Text(song.title)
