@@ -42,100 +42,30 @@ struct MiniPlayerView: View {
 }
 
 /// Full now-playing screen: artwork, progress, transport, lyrics entry.
-/// The artwork area follows the player style picked in Settings:
-/// standard artwork, or the vinyl disc.
+/// The layout follows the player style picked in Settings: the vinyl disc
+/// (the default when nothing has been picked) or standard artwork.
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerService
-    @AppStorage("playerStyle") private var playerStyle = PlayerStyle.standard.rawValue
+    @AppStorage("playerStyle") private var playerStyle = PlayerStyle.defaultStyle.rawValue
+    @StateObject private var paletteModel = ArtworkPaletteModel()
 
     private var isVinyl: Bool { playerStyle == PlayerStyle.vinyl.rawValue }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                LiveThemeBackground()
+                if isVinyl, player.currentSong != nil {
+                    // The vinyl style brings its own artwork-tinted backdrop.
+                    VinylAmbientBackground(model: paletteModel)
+                } else {
+                    LiveThemeBackground()
+                }
                 if let song = player.currentSong {
-                    VStack(spacing: 20) {
-                        if isVinyl {
-                            VinylDiscView(song: song)
-                                .padding(.top)
-                        } else {
-                            ArtworkLarge(song: song)
-                                .padding(.top)
-                        }
-
-                        VStack(spacing: 4) {
-                            Text(song.title)
-                                .font(.title2).bold()
-                                .foregroundColor(Theme.text)
-                                .lineLimit(1)
-                            Text(song.artist)
-                                .foregroundColor(Theme.textDim)
-                                .lineLimit(1)
-                            if player.buffering {
-                                HStack(spacing: 8) {
-                                    ProgressView()
-                                        .tint(Theme.coral)
-                                        .scaleEffect(0.8)
-                                    Text("Loading stream…")
-                                        .foregroundColor(Theme.textDim)
-                                        .font(.caption)
-                                }
-                            } else if let err = player.bufferingError {
-                                Text(err)
-                                    .foregroundColor(Theme.coral)
-                                    .font(.caption)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
-
-                        VStack(spacing: 4) {
-                            Slider(
-                                value: Binding(
-                                    get: { player.progress },
-                                    set: { player.seek(to: $0) }
-                                ),
-                                in: 0...max(song.duration, 1)
-                            )
-                            .tint(Theme.coral)
-                            HStack {
-                                Text(Theme.formatTime(player.progress))
-                                Spacer()
-                                Text(Theme.formatTime(song.duration))
-                            }
-                            .font(.caption)
-                            .foregroundColor(Theme.textDim)
-                        }
-
-                        HStack(spacing: 44) {
-                            Button { player.previous() } label: {
-                                Image(systemName: "backward.fill").font(.title)
-                            }
-                            Button { player.toggle() } label: {
-                                Image(systemName: player.isPlaying
-                                      ? "pause.circle.fill" : "play.circle.fill")
-                                    .font(.system(size: 64))
-                            }
-                            Button { player.next() } label: {
-                                Image(systemName: "forward.fill").font(.title)
-                            }
-                        }
-                        .foregroundColor(Theme.text)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 14)
-                        .sonariqGlassPill()
-
-                        NavigationLink {
-                            LyricsView()
-                        } label: {
-                            Label("Synced lyrics", systemImage: "text.quote")
-                                .foregroundColor(Theme.cyan)
-                        }
-
-                        Spacer()
+                    if isVinyl {
+                        vinylLayout(song: song)
+                    } else {
+                        standardLayout(song: song)
                     }
-                    .padding()
                 } else {
                     Text("Nothing playing")
                         .foregroundColor(Theme.textDim)
@@ -143,7 +73,149 @@ struct NowPlayingView: View {
             }
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if let song = player.currentSong { paletteModel.load(for: song) }
+            }
+            .onChange(of: player.currentSong?.id) { _, _ in
+                if let song = player.currentSong { paletteModel.load(for: song) }
+            }
         }
+    }
+
+    // MARK: - Vinyl layout
+
+    /// Vinyl composition: the oversized disc anchored toward the top-left
+    /// (partly off the leading edge), then a bottom-centre stack of artist,
+    /// title, and one horizontal transport row. Progress lives on the
+    /// disc's rim arc, so there is no straight slider in this style.
+    private func vinylLayout(song: Song) -> some View {
+        GeometryReader { geo in
+            let discSize = geo.size.width * 1.06
+            VStack(spacing: 0) {
+                VinylDiscView(song: song)
+                    .frame(width: discSize, height: discSize)
+                    .offset(x: -geo.size.width * 0.14, y: -18)
+
+                Spacer(minLength: 8)
+
+                VStack(spacing: 4) {
+                    Text(song.artist)
+                        .foregroundColor(Theme.textDim)
+                        .lineLimit(1)
+                    Text(song.title)
+                        .font(.title2).bold()
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                    bufferingNote
+                }
+
+                transportRow
+                    .padding(.top, 16)
+
+                NavigationLink {
+                    LyricsView()
+                } label: {
+                    Label("Synced lyrics", systemImage: "text.quote")
+                        .foregroundColor(Theme.cyan)
+                        .font(.subheadline)
+                }
+                .padding(.top, 14)
+                .padding(.bottom, 10)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    // MARK: - Standard layout
+
+    private func standardLayout(song: Song) -> some View {
+        VStack(spacing: 20) {
+            ArtworkLarge(song: song)
+                .padding(.top)
+
+            VStack(spacing: 4) {
+                Text(song.title)
+                    .font(.title2).bold()
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                Text(song.artist)
+                    .foregroundColor(Theme.textDim)
+                    .lineLimit(1)
+                bufferingNote
+            }
+
+            VStack(spacing: 4) {
+                Slider(
+                    value: Binding(
+                        get: { player.progress },
+                        set: { player.seek(to: $0) }
+                    ),
+                    in: 0...max(song.duration, 1)
+                )
+                .tint(Theme.coral)
+                HStack {
+                    Text(Theme.formatTime(player.progress))
+                    Spacer()
+                    Text(Theme.formatTime(song.duration))
+                }
+                .font(.caption)
+                .foregroundColor(Theme.textDim)
+            }
+
+            transportRow
+
+            NavigationLink {
+                LyricsView()
+            } label: {
+                Label("Synced lyrics", systemImage: "text.quote")
+                    .foregroundColor(Theme.cyan)
+            }
+
+            Spacer()
+        }
+        .padding()
+    }
+
+    // MARK: - Shared pieces
+
+    @ViewBuilder
+    private var bufferingNote: some View {
+        if player.buffering {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .tint(Theme.coral)
+                    .scaleEffect(0.8)
+                Text("Loading stream…")
+                    .foregroundColor(Theme.textDim)
+                    .font(.caption)
+            }
+        } else if let err = player.bufferingError {
+            Text(err)
+                .foregroundColor(Theme.coral)
+                .font(.caption)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var transportRow: some View {
+        HStack(spacing: 44) {
+            Button { player.previous() } label: {
+                Image(systemName: "backward.fill").font(.title)
+            }
+            Button { player.toggle() } label: {
+                Image(systemName: player.isPlaying
+                      ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 64))
+            }
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill").font(.title)
+            }
+        }
+        .foregroundColor(Theme.text)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 14)
+        .sonariqGlassPill()
     }
 }
 

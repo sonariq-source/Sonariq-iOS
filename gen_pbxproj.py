@@ -55,6 +55,7 @@ SWIFT = [
     ("SettingsView.swift", "UI", [APP]),
     ("VinylDiscView.swift", "Player", [APP]),
     ("CollectionDownloader.swift", "Engine", [APP]),
+    ("ArtworkPalette.swift", "UI", [APP]),
 ]
 SUBGROUPS = ["Models", "Library", "Player", "Lyrics", "Audio", "UI", "Home",
              "Queue", "LiveActivity", "Engine", "Search"]
