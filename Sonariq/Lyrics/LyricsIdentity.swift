@@ -19,7 +19,7 @@ enum LyricsIdentity {
 static func versionMarkers(_ title: String) -> Set<String> {
 var segments: [String] = []
 var depth = 0
-var current = "【", "】"
+var current = ""
 for char in title {
 switch char {
 case "(", "[":
@@ -178,7 +178,7 @@ private static let instrumentalMaxChars = 24
 
 /// Brackets and sentence punctuation a marker may be wrapped in.
 private static let wrappingCharacters: Set<Character> = [
-"[", "]", "(", ")", "（", "）", "", "〔", "〕",
+"[", "]", "(", ")", "（", "）", "【", "】", "〔", "〕",
 ".", "。", ",", "，", "、", "!", "！", "?", "？",
 ":", "：", ";", "；", "-", "—", "~", "～", "·", "…",
 "\"", "'", "“", "”", "‘", "’", "<", ">", "《", "》",
