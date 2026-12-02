@@ -53,6 +53,10 @@ struct NowPlayingView: View {
     /// Landscape vinyl only: false shows the synced lyrics in the side
     /// column (the default), true swaps in the queue.
     @State private var landscapeShowQueue = false
+    /// Portrait vinyl only: true replaces the full player with the
+    /// lyrics-only view (shrunk record at the top, lyrics filling the
+    /// rest, all other player chrome gone).
+    @State private var portraitShowLyrics = false
 
     private var isVinyl: Bool { playerStyle == PlayerStyle.vinyl.rawValue }
 
@@ -100,6 +104,8 @@ struct NowPlayingView: View {
         GeometryReader { geo in
             if geo.size.width > geo.size.height {
                 vinylLandscapeLayout(song: song, geo: geo)
+            } else if portraitShowLyrics {
+                vinylLyricsOnlyLayout(song: song, geo: geo)
             } else {
                 let discSize = min(geo.size.width * 0.94, geo.size.height * 0.62)
                 VStack(spacing: 0) {
@@ -114,8 +120,10 @@ struct NowPlayingView: View {
                     transportRow
                         .padding(.top, 16)
 
-                    NavigationLink {
-                        LyricsView()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            portraitShowLyrics = true
+                        }
                     } label: {
                         Label("Synced lyrics", systemImage: "text.quote")
                             .foregroundColor(Theme.cyan)
@@ -127,6 +135,48 @@ struct NowPlayingView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
+    }
+
+    // MARK: - Vinyl lyrics-only layout (portrait)
+
+    /// Lyrics-only view (portrait vinyl): ONLY the record, shrunk toward
+    /// the top with its tonearm parked (it keeps spinning and a tap on
+    /// its body still toggles play/pause), and the lyrics view filling
+    /// the rest of the screen. The header, transport row and lyrics
+    /// entry are not rendered at all while this is open. The way back
+    /// is a floating close button over the record's top-right corner;
+    /// tapping it restores the full player exactly as it was.
+    private func vinylLyricsOnlyLayout(song: Song, geo: GeometryProxy) -> some View {
+        let discSize = min(geo.size.width * 0.52, geo.size.height * 0.34)
+        return VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                VinylDiscView(song: song, forceTonearmParked: true)
+                    .frame(width: discSize, height: discSize)
+                    .frame(maxWidth: .infinity)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        portraitShowLyrics = false
+                    }
+                } label: {
+                    Image(systemName: "chevron.down.circle.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(Theme.cyan)
+                        .background(Circle().fill(Theme.background.opacity(0.7)))
+                }
+                .accessibilityLabel("Hide lyrics")
+                .padding(.top, 8)
+                .padding(.trailing, 12)
+            }
+            .padding(.top, 6)
+
+            // Reused as-is (word sync untouched); the clip keeps its
+            // full-bleed background inside this area, as in landscape.
+            LyricsView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
     }
 
     // MARK: - Vinyl landscape layout

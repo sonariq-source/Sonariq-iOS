@@ -16,12 +16,18 @@ import Combine
 ///
 /// Progress is a full circular ring around the record, starting at
 /// 12 o'clock, with a playhead dot; tapping or dragging along the ring
-/// seeks. Elapsed and total times sit centred under the record. Reduce
-/// Motion stops the spin (the coast still settles) and sets the tonearm
-/// without animation.
+/// seeks. Tapping the body of the record itself (inside the ring band)
+/// toggles play/pause through the same action as the transport button
+/// and flashes a brief play/pause glyph over the centre. Elapsed and
+/// total times sit centred under the record. Reduce Motion stops the
+/// spin (the coast still settles) and sets the tonearm without
+/// animation.
 struct VinylDiscView: View {
     @EnvironmentObject var player: PlayerService
     let song: Song
+    /// When true the tonearm stays parked off the record regardless of
+    /// play state (used by the shrunk record in the lyrics-only view).
+    var forceTonearmParked: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var angle: Double = 0
@@ -30,6 +36,20 @@ struct VinylDiscView: View {
     @State private var scrubFraction: Double?
     /// Tonearm swing: 0 = parked off the record, 1 = stylus in the groove.
     @State private var swing: Double = 0
+    // Disc-tap tracking inside the shared gesture: where and when the
+    // touch started, and whether it moved far enough to be a drag.
+    @State private var dragStart: CGPoint?
+    @State private var dragStartDate: Date?
+    @State private var dragMoved = false
+    // Brief play/pause glyph flash over the record centre after a disc tap.
+    @State private var flashShowsPlay = false
+    @State private var flashOpacity: Double = 0
+    @State private var flashGeneration = 0
+
+    /// Effective tonearm target for the current play state.
+    private var swingTarget: Double {
+        (player.isPlaying && !forceTonearmParked) ? 1 : 0
+    }
 
     /// 3 revolutions per minute.
     private static let spinRate: Double = 18
@@ -71,6 +91,20 @@ struct VinylDiscView: View {
                     .frame(width: 10, height: 10)
                     .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
                     .position(center)
+
+                // Brief play/pause glyph flash after a tap on the record
+                // body: fades in fast, out within well under a second.
+                ZStack {
+                    Circle().fill(Color.black.opacity(0.45))
+                    Image(systemName: flashShowsPlay ? "play.fill" : "pause.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundColor(.white)
+                        .offset(x: flashShowsPlay ? 2 : 0)
+                }
+                .frame(width: 62, height: 62)
+                .opacity(flashOpacity)
+                .allowsHitTesting(false)
+                .position(center)
 
                 // Full progress ring around the record, from 12 o'clock.
                 Circle()
@@ -123,21 +157,24 @@ struct VinylDiscView: View {
         }
         .onAppear {
             lastTick = Date()
-            swing = player.isPlaying ? 1 : 0
+            swing = swingTarget
         }
-        .onChange(of: player.isPlaying) { _, playing in
-            setSwing(playing ? 1 : 0, duration: 0.6)
+        .onChange(of: player.isPlaying) { _, _ in
+            setSwing(swingTarget, duration: 0.6)
+        }
+        .onChange(of: forceTonearmParked) { _, _ in
+            setSwing(swingTarget, duration: 0.6)
         }
         .onChange(of: song.id) { _, _ in
             // Lift the arm off the old record, then drop it onto the new
             // one at whatever state playback is in.
             if reduceMotion {
-                swing = player.isPlaying ? 1 : 0
+                swing = swingTarget
             } else {
                 withAnimation(.easeInOut(duration: 0.26)) { swing = 0 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
                     withAnimation(.easeInOut(duration: 0.6)) {
-                        swing = player.isPlaying ? 1 : 0
+                        swing = swingTarget
                     }
                 }
             }
@@ -185,19 +222,74 @@ struct VinylDiscView: View {
         return deg / 360
     }
 
+    /// Tap-target resolution, by distance from the record centre:
+    /// the ring band (within 36pt of the ring radius, exactly the band
+    /// `ringFraction` accepts) is seek-only and never toggles playback;
+    /// strictly inside that band is the record body, where a short,
+    /// unmoved touch toggles play/pause. The ring band overlaps the
+    /// outer edge of the disc, and the ring wins there. There is no
+    /// double-tap gesture on the disc, so a single tap is never delayed
+    /// or stolen by one.
+    private func isDiscBodyTap(at location: CGPoint, center: CGPoint, ringRadius: CGFloat) -> Bool {
+        let dist = hypot(Double(location.x - center.x), Double(location.y - center.y))
+        return dist < Double(ringRadius) - 36
+    }
+
+    /// Toggles playback through the same action as the transport
+    /// play/pause button, then flashes the resulting state's glyph.
+    private func toggleWithFlash() {
+        player.toggle()
+        flashShowsPlay = player.isPlaying
+        flashGeneration += 1
+        let generation = flashGeneration
+        if reduceMotion {
+            flashOpacity = 1
+        } else {
+            withAnimation(.easeOut(duration: 0.12)) { flashOpacity = 1 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard generation == flashGeneration else { return }
+            if reduceMotion {
+                flashOpacity = 0
+            } else {
+                withAnimation(.easeIn(duration: 0.25)) { flashOpacity = 0 }
+            }
+        }
+    }
+
     private func ringSeekGesture(center: CGPoint, radius: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if dragStart == nil {
+                    dragStart = value.startLocation
+                    dragStartDate = Date()
+                    dragMoved = false
+                }
+                if hypot(value.location.x - value.startLocation.x,
+                         value.location.y - value.startLocation.y) > 12 {
+                    dragMoved = true
+                }
                 if let f = ringFraction(at: value.location, center: center, radius: radius) {
                     scrubFraction = f
                 }
             }
             .onEnded { value in
+                let start = dragStart ?? value.startLocation
+                let startedAt = dragStartDate ?? Date()
+                let wasScrubbing = scrubFraction != nil
                 if let f = ringFraction(at: value.location, center: center, radius: radius)
                     ?? scrubFraction {
                     player.seek(to: f * song.duration)
+                } else if !wasScrubbing, !dragMoved,
+                          Date().timeIntervalSince(startedAt) < 0.6,
+                          isDiscBodyTap(at: start, center: center, ringRadius: radius),
+                          isDiscBodyTap(at: value.location, center: center, ringRadius: radius) {
+                    toggleWithFlash()
                 }
                 scrubFraction = nil
+                dragStart = nil
+                dragStartDate = nil
+                dragMoved = false
             }
     }
 
