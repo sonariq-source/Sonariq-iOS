@@ -57,6 +57,9 @@ struct NowPlayingView: View {
     /// lyrics-only view (shrunk record at the top, lyrics filling the
     /// rest, all other player chrome gone).
     @State private var portraitShowLyrics = false
+    /// Landscape vinyl only: in-progress scrub fraction on the seek
+    /// line in the side column (nil when not scrubbing).
+    @State private var landscapeScrubFraction: Double?
 
     private var isVinyl: Bool { playerStyle == PlayerStyle.vinyl.rawValue }
 
@@ -199,7 +202,11 @@ struct NowPlayingView: View {
         let headerCollapsed = compactPhone && !landscapeShowQueue
 
         return HStack(spacing: 0) {
-            VinylDiscView(song: song)
+            // No progress ring in landscape: progress lives on the seek
+            // line in the right column's bottom block. The record keeps
+            // its metal rim and tonearm, and tapping its body still
+            // toggles play/pause.
+            VinylDiscView(song: song, showProgressRing: false)
                 .frame(width: discSide, height: discSide)
                 .frame(width: leftWidth, height: geo.size.height)
 
@@ -222,6 +229,8 @@ struct NowPlayingView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
 
+                landscapeSeekLine(song: song)
+
                 transportRow
 
                 HStack(spacing: 28) {
@@ -241,6 +250,61 @@ struct NowPlayingView: View {
             .frame(width: geo.size.width * 0.45, height: geo.size.height)
         }
         .frame(width: geo.size.width, height: geo.size.height)
+    }
+
+    /// Landscape progress as a prominent emerald line in the bottom
+    /// block of the right column: emerald filled portion and playhead,
+    /// elapsed/total times below, fully seekable through the same seek
+    /// path as the portrait ring (tap jumps, drag scrubs, release
+    /// seeks). This replaces the ring around the landscape record.
+    private func landscapeSeekLine(song: Song) -> some View {
+        let fraction = song.duration > 0
+            ? min(max(player.progress / song.duration, 0), 1) : 0
+        let shown = landscapeScrubFraction ?? fraction
+        return VStack(spacing: 4) {
+            GeometryReader { lineGeo in
+                let width = lineGeo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(height: 5)
+                    Capsule()
+                        .fill(Theme.emerald)
+                        .frame(width: max(width * shown, 0), height: 5)
+                    Circle()
+                        .fill(Theme.emerald)
+                        .frame(width: 13, height: 13)
+                        .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                        .offset(x: min(max(width * shown - 6.5, 0), max(width - 13, 0)))
+                }
+                .frame(height: 16)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard width > 0 else { return }
+                            landscapeScrubFraction = min(max(value.location.x / width, 0), 1)
+                        }
+                        .onEnded { value in
+                            guard width > 0 else { landscapeScrubFraction = nil; return }
+                            let f = min(max(value.location.x / width, 0), 1)
+                            player.seek(to: f * song.duration)
+                            landscapeScrubFraction = nil
+                        }
+                )
+            }
+            .frame(height: 16)
+
+            HStack {
+                Text(Theme.formatTime(shown * song.duration))
+                    .bold()
+                    .foregroundColor(Theme.text)
+                Spacer()
+                Text(Theme.formatTime(song.duration))
+                    .foregroundColor(Theme.textDim)
+            }
+            .font(.caption)
+        }
     }
 
     /// Artist / title / buffering header shared by the portrait and

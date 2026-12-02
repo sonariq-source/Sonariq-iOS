@@ -28,6 +28,12 @@ struct VinylDiscView: View {
     /// When true the tonearm stays parked off the record regardless of
     /// play state (used by the shrunk record in the lyrics-only view).
     var forceTonearmParked: Bool = false
+    /// When false the progress ring, playhead dot and under-record time
+    /// readout are not drawn and the rim does not seek (used by the
+    /// landscape layout, which presents progress as a seekable line in
+    /// its side column instead). The metal rim, tonearm and disc-tap
+    /// play/pause are unaffected. Portrait keeps the default (ring on).
+    var showProgressRing: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var angle: Double = 0
@@ -106,27 +112,29 @@ struct VinylDiscView: View {
                 .allowsHitTesting(false)
                 .position(center)
 
-                // Full progress ring around the record, from 12 o'clock.
-                Circle()
-                    .stroke(Color.white.opacity(0.15),
-                            style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: ringD, height: ringD)
-                    .position(center)
-                Circle()
-                    .trim(from: 0, to: shownFraction)
-                    .stroke(Theme.emerald,
-                            style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: ringD, height: ringD)
-                    .position(center)
+                if showProgressRing {
+                    // Full progress ring around the record, from 12 o'clock.
+                    Circle()
+                        .stroke(Color.white.opacity(0.15),
+                                style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .frame(width: ringD, height: ringD)
+                        .position(center)
+                    Circle()
+                        .trim(from: 0, to: shownFraction)
+                        .stroke(Theme.emerald,
+                                style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: ringD, height: ringD)
+                        .position(center)
 
-                // Playhead dot on the ring.
-                Circle()
-                    .fill(Theme.emerald)
-                    .frame(width: 11, height: 11)
-                    .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
-                    .position(point(center: center, radius: ringR,
-                                    topDegrees: 360 * shownFraction))
+                    // Playhead dot on the ring.
+                    Circle()
+                        .fill(Theme.emerald)
+                        .frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                        .position(point(center: center, radius: ringR,
+                                        topDegrees: 360 * shownFraction))
+                }
 
                 // Working tonearm above the disc and ring. Pure overlay:
                 // every touch passes through to the ring seek below.
@@ -134,18 +142,21 @@ struct VinylDiscView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .allowsHitTesting(false)
 
-                // Elapsed / total under the record.
-                HStack(spacing: 6) {
-                    Text(Theme.formatTime(shownFraction * song.duration))
-                        .bold()
-                        .foregroundColor(Theme.text)
-                    Text("/")
-                        .foregroundColor(Theme.textDim)
-                    Text(Theme.formatTime(song.duration))
-                        .foregroundColor(Theme.textDim)
+                // Elapsed / total under the record (ring layouts only;
+                // without a ring the side column's seek line shows them).
+                if showProgressRing {
+                    HStack(spacing: 6) {
+                        Text(Theme.formatTime(shownFraction * song.duration))
+                            .bold()
+                            .foregroundColor(Theme.text)
+                        Text("/")
+                            .foregroundColor(Theme.textDim)
+                        Text(Theme.formatTime(song.duration))
+                            .foregroundColor(Theme.textDim)
+                    }
+                    .font(.caption)
+                    .position(x: center.x, y: center.y + ringR + 18)
                 }
-                .font(.caption)
-                .position(x: center.x, y: center.y + ringR + 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
@@ -232,7 +243,11 @@ struct VinylDiscView: View {
     /// or stolen by one.
     private func isDiscBodyTap(at location: CGPoint, center: CGPoint, ringRadius: CGFloat) -> Bool {
         let dist = hypot(Double(location.x - center.x), Double(location.y - center.y))
-        return dist < Double(ringRadius) - 36
+        // With the ring shown, the body ends where the ring band begins.
+        // With no ring (landscape), the whole disc body counts: the disc
+        // radius is the ring radius minus the 13pt ring-to-disc gap.
+        let limit = showProgressRing ? Double(ringRadius) - 36 : Double(ringRadius) - 13
+        return dist <= limit
     }
 
     /// Toggles playback through the same action as the transport
@@ -269,7 +284,8 @@ struct VinylDiscView: View {
                          value.location.y - value.startLocation.y) > 12 {
                     dragMoved = true
                 }
-                if let f = ringFraction(at: value.location, center: center, radius: radius) {
+                if showProgressRing,
+                   let f = ringFraction(at: value.location, center: center, radius: radius) {
                     scrubFraction = f
                 }
             }
@@ -277,7 +293,8 @@ struct VinylDiscView: View {
                 let start = dragStart ?? value.startLocation
                 let startedAt = dragStartDate ?? Date()
                 let wasScrubbing = scrubFraction != nil
-                if let f = ringFraction(at: value.location, center: center, radius: radius)
+                if showProgressRing,
+                   let f = ringFraction(at: value.location, center: center, radius: radius)
                     ?? scrubFraction {
                     player.seek(to: f * song.duration)
                 } else if !wasScrubbing, !dragMoved,
