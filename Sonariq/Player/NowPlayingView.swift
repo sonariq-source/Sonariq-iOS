@@ -46,8 +46,13 @@ struct MiniPlayerView: View {
 /// (the default when nothing has been picked) or standard artwork.
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerService
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage("playerStyle") private var playerStyle = PlayerStyle.defaultStyle.rawValue
     @StateObject private var paletteModel = ArtworkPaletteModel()
+    /// Landscape vinyl only: false shows the synced lyrics in the side
+    /// column (the default), true swaps in the queue.
+    @State private var landscapeShowQueue = false
 
     private var isVinyl: Bool { playerStyle == PlayerStyle.vinyl.rawValue }
 
@@ -88,43 +93,118 @@ struct NowPlayingView: View {
     /// upper-middle of the screen, occupying most of the width, then a
     /// bottom-centre stack of artist, title, and one horizontal transport
     /// row. Progress lives on the full ring around the record, so there
-    /// is no straight slider in this style. In landscape the same centred
-    /// record simply adapts to the available frame.
+    /// is no straight slider in this style. In landscape the vinyl style
+    /// switches to a dedicated turntable layout (see below); the standard
+    /// style's landscape is untouched.
     private func vinylLayout(song: Song) -> some View {
         GeometryReader { geo in
-            let discSize = min(geo.size.width * 0.94, geo.size.height * 0.62)
-            VStack(spacing: 0) {
-                VinylDiscView(song: song)
-                    .frame(width: discSize, height: discSize)
-                    .padding(.top, 10)
+            if geo.size.width > geo.size.height {
+                vinylLandscapeLayout(song: song, geo: geo)
+            } else {
+                let discSize = min(geo.size.width * 0.94, geo.size.height * 0.62)
+                VStack(spacing: 0) {
+                    VinylDiscView(song: song)
+                        .frame(width: discSize, height: discSize)
+                        .padding(.top, 10)
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                VStack(spacing: 4) {
-                    Text(song.artist)
-                        .foregroundColor(Theme.textDim)
-                        .lineLimit(1)
-                    Text(song.title)
-                        .font(.title2).bold()
-                        .foregroundColor(Theme.text)
-                        .lineLimit(1)
-                    bufferingNote
+                    vinylHeader(song: song)
+
+                    transportRow
+                        .padding(.top, 16)
+
+                    NavigationLink {
+                        LyricsView()
+                    } label: {
+                        Label("Synced lyrics", systemImage: "text.quote")
+                            .foregroundColor(Theme.cyan)
+                            .font(.subheadline)
+                    }
+                    .padding(.top, 14)
+                    .padding(.bottom, 10)
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+    }
+
+    // MARK: - Vinyl landscape layout
+
+    /// Dedicated landscape turntable layout (vinyl style only): the
+    /// turntable scene takes the left ~55% with the record sized by the
+    /// available height so it is never clipped, and the right ~45% is a
+    /// column of header, lyrics (or the queue when swapped in), the
+    /// transport row and a lyrics/queue actions row. On compact-height
+    /// phones the header collapses while the lyrics are showing so they
+    /// get the room, and the transport row is always visible without
+    /// scrolling because the middle is the only flexible part.
+    private func vinylLandscapeLayout(song: Song, geo: GeometryProxy) -> some View {
+        let tablet = horizontalSizeClass == .regular
+        let compactPhone = verticalSizeClass == .compact
+        let hPad: CGFloat = tablet ? 28 : 14
+        let vPad: CGFloat = tablet ? 20 : 10
+        let leftWidth = geo.size.width * 0.55
+        let discSide = max(min(geo.size.height - vPad * 2, leftWidth - hPad), 60)
+        let headerCollapsed = compactPhone && !landscapeShowQueue
+
+        return HStack(spacing: 0) {
+            VinylDiscView(song: song)
+                .frame(width: discSide, height: discSide)
+                .frame(width: leftWidth, height: geo.size.height)
+
+            VStack(spacing: tablet ? 14 : 8) {
+                if !headerCollapsed {
+                    vinylHeader(song: song)
+                }
+
+                // The existing lyrics / queue views, reused as-is; the
+                // clip keeps their full-bleed backgrounds inside the
+                // column. Lyrics show by default, the queue takes their
+                // place when open.
+                Group {
+                    if landscapeShowQueue {
+                        QueueView()
+                    } else {
+                        LyricsView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
 
                 transportRow
-                    .padding(.top, 16)
 
-                NavigationLink {
-                    LyricsView()
-                } label: {
-                    Label("Synced lyrics", systemImage: "text.quote")
-                        .foregroundColor(Theme.cyan)
-                        .font(.subheadline)
+                HStack(spacing: 28) {
+                    Button { landscapeShowQueue = false } label: {
+                        Label("Lyrics", systemImage: "text.quote")
+                    }
+                    .foregroundColor(landscapeShowQueue ? Theme.textDim : Theme.cyan)
+                    Button { landscapeShowQueue = true } label: {
+                        Label("Queue", systemImage: "list.bullet")
+                    }
+                    .foregroundColor(landscapeShowQueue ? Theme.cyan : Theme.textDim)
                 }
-                .padding(.top, 14)
-                .padding(.bottom, 10)
+                .font(.subheadline)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .padding(.trailing, hPad)
+            .padding(.vertical, vPad)
+            .frame(width: geo.size.width * 0.45, height: geo.size.height)
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+    }
+
+    /// Artist / title / buffering header shared by the portrait and
+    /// landscape vinyl layouts.
+    private func vinylHeader(song: Song) -> some View {
+        VStack(spacing: 4) {
+            Text(song.artist)
+                .foregroundColor(Theme.textDim)
+                .lineLimit(1)
+            Text(song.title)
+                .font(.title2).bold()
+                .foregroundColor(Theme.text)
+                .lineLimit(1)
+            bufferingNote
         }
     }
 

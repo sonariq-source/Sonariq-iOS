@@ -220,25 +220,54 @@ struct VinylDiscView: View {
         .shadow(color: .black.opacity(0.55), radius: 24, x: 0, y: 14)
     }
 
-    /// Fixed light above the rotating layer, clipped to the disc: two
-    /// soft diagonal light wedges that stay put while the record turns
-    /// beneath them, plus the bright metal platter rim.
+    /// Fixed light above the rotating layer: two elongated light lobes
+    /// and a soft top light that stay put while the record turns beneath
+    /// them, masked to the groove annulus so the paper label stays matte
+    /// (no gloss ever crosses the label circle), plus the bright metal
+    /// platter rim.
     private func fixedLight(diameter: CGFloat) -> some View {
         ZStack {
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [Color.clear, Color.white.opacity(0.10), Color.clear],
-                    startPoint: .leading, endPoint: .trailing))
-                .frame(width: diameter * 0.40, height: diameter * 1.25)
-                .rotationEffect(.degrees(24))
-                .offset(x: -diameter * 0.16)
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [Color.clear, Color.white.opacity(0.07), Color.clear],
-                    startPoint: .leading, endPoint: .trailing))
-                .frame(width: diameter * 0.26, height: diameter * 1.25)
-                .rotationEffect(.degrees(-32))
-                .offset(x: diameter * 0.22)
+            ZStack {
+                Rectangle()
+                    .fill(LinearGradient(
+                        colors: [Color.clear, Color.white.opacity(0.14), Color.clear],
+                        startPoint: .leading, endPoint: .trailing))
+                    .frame(width: diameter * 0.40, height: diameter * 1.25)
+                    .rotationEffect(.degrees(24))
+                    .offset(x: -diameter * 0.16)
+                Rectangle()
+                    .fill(LinearGradient(
+                        colors: [Color.clear, Color.white.opacity(0.10), Color.clear],
+                        startPoint: .leading, endPoint: .trailing))
+                    .frame(width: diameter * 0.26, height: diameter * 1.25)
+                    .rotationEffect(.degrees(-32))
+                    .offset(x: diameter * 0.22)
+                // Soft top light, gone by 40% of the height.
+                Rectangle()
+                    .fill(LinearGradient(
+                        gradient: Gradient(stops: [
+                            .init(color: Color.white.opacity(0.05), location: 0),
+                            .init(color: Color.clear, location: 0.4),
+                        ]),
+                        startPoint: .top, endPoint: .bottom))
+                    .frame(width: diameter, height: diameter)
+            }
+            .frame(width: diameter, height: diameter)
+            .mask {
+                // Even-odd style annulus: disc minus the label circle,
+                // via a white disc with the label knocked out to black
+                // and read as luminance alpha.
+                ZStack {
+                    Circle().fill(Color.white)
+                    Circle()
+                        .fill(Color.black)
+                        .frame(width: diameter * Self.labelFraction,
+                               height: diameter * Self.labelFraction)
+                }
+                .frame(width: diameter, height: diameter)
+                .compositingGroup()
+                .luminanceToAlpha()
+            }
         }
         .frame(width: diameter, height: diameter)
         .clipShape(Circle())
@@ -308,11 +337,20 @@ struct VinylDiscView: View {
                     Text(song.artist)
                         .font(.system(size: diameter * 0.058))
                         .foregroundColor(.white.opacity(0.68))
+                    // Microprint along the bottom of the label, like the
+                    // speed/side stamp on a real pressing (straight tiny
+                    // centred line — arc-set type is not clean in SwiftUI
+                    // text layout).
+                    Text("33 1/3 RPM · SIDE A")
+                        .font(.system(size: diameter * 0.042, weight: .medium))
+                        .tracking(diameter * 0.006)
+                        .foregroundColor(.white.opacity(0.55))
+                        .padding(.top, diameter * 0.03)
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(width: diameter * 0.78)
-                .padding(.bottom, diameter * 0.15)
+                .padding(.bottom, diameter * 0.13)
             }
             .frame(width: diameter, height: diameter)
         }
@@ -323,14 +361,14 @@ struct VinylDiscView: View {
     // MARK: - Generated record texture
 
     /// The texture is artwork-independent, so it is rendered exactly once
-    /// at 1024 x 1024 and reused for every track and every disc size (the
+    /// at 2048 x 2048 and reused for every track and every disc size (the
     /// view scales it). The cache is a static dictionary keyed by size
     /// bucket; with a single fixed render size there is one entry, keyed
-    /// 1024. Chosen over per-size renders: one 1024 render is crisp at
+    /// 2048. Chosen over per-size renders: one 2048 render is crisp at
     /// every on-screen disc size and never re-renders on rotation, resize
     /// or track change.
     private static var textureCache: [Int: UIImage] = [:]
-    private static let textureRenderSize = 1024
+    private static let textureRenderSize = 2048
 
     private static func recordTexture() -> UIImage {
         if let cached = textureCache[textureRenderSize] { return cached }
@@ -339,16 +377,23 @@ struct VinylDiscView: View {
         return image
     }
 
-    /// Draws the record face: a near-black base, hundreds of fine grooves
-    /// with deterministic pseudo-random sheen, wider track-separation
-    /// bands with a bright lead-in ring each, and two soft highlight arcs
-    /// baked in at low alpha (the fixed light layer adds the rest).
+    /// Draws the record face: a near-black base, a fine groove field with
+    /// deterministic loudness banding (alternating shiny and dull
+    /// passages, like a real pressing), sparse lead-in rings at the edge,
+    /// a dull dead-wax run-out before the label, wider track-separation
+    /// bands with a bright lead-in ring each, two soft highlight arcs
+    /// baked in at low alpha with faint spectral fringe companions, and a
+    /// whisper of dust and hairline scratches (the fixed light layer adds
+    /// the rest of the light, masked to the grooves).
     private static func renderRecordTexture(size: CGFloat) -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
         return renderer.image { context in
             let cg = context.cgContext
             let center = CGPoint(x: size / 2, y: size / 2)
             let radius = size / 2
+            // Width scale relative to the old 1024 render, so line weights
+            // stay proportionally identical at 2048.
+            let s = size / 1024
             var rng = SeededRandom(seed: 0x5EED_1234)
 
             func circleRect(_ r: CGFloat) -> CGRect {
@@ -359,17 +404,51 @@ struct VinylDiscView: View {
             cg.setFillColor(UIColor(red: 0.03, green: 0.03, blue: 0.035, alpha: 1).cgColor)
             cg.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
 
-            // Grooves: fine concentric strokes across the band, white
-            // alpha varying pseudo-randomly so the surface shimmers like
-            // a real pressing instead of reading as flat rings.
-            var groove = 0.97 * radius
-            let grooveInner = 0.45 * radius
+            // Dead wax: the run-out zone between the last groove and the
+            // label (0.36R-0.46R) is duller than the groove field.
+            let waxPath = CGMutablePath()
+            waxPath.addEllipse(in: circleRect(0.46 * radius))
+            waxPath.addEllipse(in: circleRect(0.36 * radius))
+            cg.setFillColor(UIColor(white: 1, alpha: 0.02).cgColor)
+            cg.addPath(waxPath)
+            cg.fillPath(using: .evenOdd)
+
+            // Loudness banding: 56 deterministic segments across the
+            // groove band, each with a sheen multiplier (0.45-1.5). The
+            // sampled sheen interpolates between segment centres, so it
+            // is smooth across a few grooves at each boundary instead of
+            // stepping. Spacing follows sheen (shiny passages sit
+            // slightly wider, 0.85-1.35x), as on a real cut.
+            let segmentCount = 56
+            var segmentSheen: [Double] = []
+            for _ in 0..<segmentCount {
+                segmentSheen.append(0.45 + rng.next() * 1.05)
+            }
+            func sheenAt(_ t: Double) -> Double {
+                let pos = min(max(t, 0), 1) * Double(segmentCount) - 0.5
+                let i = Int(floor(pos))
+                let f = pos - Double(i)
+                let a = segmentSheen[min(max(i, 0), segmentCount - 1)]
+                let b = segmentSheen[min(max(i + 1, 0), segmentCount - 1)]
+                let smooth = f * f * (3 - 2 * f)
+                return a + (b - a) * smooth
+            }
+
+            // Groove field: fine concentric strokes from the outer edge
+            // (0.978R) to the run-out (0.46R), alpha driven by the local
+            // band sheen plus a whisper of per-groove jitter.
+            let grooveOuter = 0.978 * radius
+            let grooveInner = 0.46 * radius
+            var groove = grooveOuter
             while groove > grooveInner {
-                let alpha = 0.03 + rng.next() * 0.07
+                let t = Double((grooveOuter - groove) / (grooveOuter - grooveInner))
+                let sheen = sheenAt(t)
+                let alpha = 0.05 * sheen + rng.next() * 0.012
                 cg.setStrokeColor(UIColor(white: 1, alpha: alpha).cgColor)
-                cg.setLineWidth(0.8)
+                cg.setLineWidth(0.7 * s)
                 cg.strokeEllipse(in: circleRect(groove))
-                groove -= 0.9 + CGFloat(rng.next()) * 0.7
+                let spacing = 0.85 + (sheen - 0.45) / 1.05 * 0.5
+                groove -= CGFloat(1.15 * spacing) * s
             }
 
             // Track-separation bands: wider darker gaps, each with one
@@ -377,27 +456,94 @@ struct VinylDiscView: View {
             for bandFraction: CGFloat in [0.53, 0.62, 0.71, 0.80, 0.88, 0.94] {
                 let band = bandFraction * radius
                 cg.setStrokeColor(UIColor(white: 0, alpha: 0.55).cgColor)
-                cg.setLineWidth(7)
+                cg.setLineWidth(7 * s)
                 cg.strokeEllipse(in: circleRect(band))
                 cg.setStrokeColor(UIColor(white: 1, alpha: 0.16).cgColor)
-                cg.setLineWidth(1.4)
-                cg.strokeEllipse(in: circleRect(band + 5))
+                cg.setLineWidth(1.4 * s)
+                cg.strokeEllipse(in: circleRect(band + 5 * s))
             }
 
-            // Two soft highlight arcs baked into the grooves.
-            func highlightArc(at arcRadius: CGFloat, from start: CGFloat,
-                              to end: CGFloat, width: CGFloat, alpha: CGFloat) {
-                cg.setStrokeColor(UIColor(white: 1, alpha: alpha).cgColor)
+            // Lead-in: a few sparse, brighter, widely spaced rings in the
+            // margin before the music starts (0.978R-0.998R).
+            for leadFraction: CGFloat in [0.982, 0.988, 0.993, 0.997] {
+                cg.setStrokeColor(UIColor(white: 1, alpha: 0.18).cgColor)
+                cg.setLineWidth(1.2 * s)
+                cg.strokeEllipse(in: circleRect(leadFraction * radius))
+            }
+
+            // Run-out rings in the dead wax.
+            for runFraction: CGFloat in [0.40, 0.435] {
+                cg.setStrokeColor(UIColor(white: 1, alpha: 0.10).cgColor)
+                cg.setLineWidth(2.2 * s)
+                cg.strokeEllipse(in: circleRect(runFraction * radius))
+            }
+
+            // Two soft highlight arcs baked into the grooves, each with
+            // faint spectral fringe companions offset about 1.2 degrees
+            // (red one side, blue the other, green centred), as light
+            // splitting off a real groove wall.
+            func arc(at arcRadius: CGFloat, from start: CGFloat,
+                     to end: CGFloat, width: CGFloat,
+                     color: UIColor) {
+                cg.setStrokeColor(color.cgColor)
                 cg.setLineWidth(width)
                 cg.setLineCap(.round)
                 cg.addArc(center: center, radius: arcRadius,
                           startAngle: start, endAngle: end, clockwise: false)
                 cg.strokePath()
             }
+            func highlightArc(at arcRadius: CGFloat, from start: CGFloat,
+                              to end: CGFloat, width: CGFloat, alpha: CGFloat) {
+                let fringe: CGFloat = 1.2 * .pi / 180
+                arc(at: arcRadius, from: start - fringe, to: end - fringe,
+                    width: width, color: UIColor(red: 1, green: 0.25, blue: 0.2, alpha: 0.02))
+                arc(at: arcRadius, from: start, to: end,
+                    width: width, color: UIColor(red: 0.3, green: 1, blue: 0.35, alpha: 0.015))
+                arc(at: arcRadius, from: start + fringe, to: end + fringe,
+                    width: width, color: UIColor(red: 0.25, green: 0.45, blue: 1, alpha: 0.02))
+                arc(at: arcRadius, from: start, to: end, width: width,
+                    color: UIColor(white: 1, alpha: alpha))
+            }
             highlightArc(at: 0.80 * radius, from: -2.4, to: -1.2,
                          width: 0.34 * radius, alpha: 0.05)
             highlightArc(at: 0.72 * radius, from: 0.9, to: 1.9,
                          width: 0.28 * radius, alpha: 0.07)
+
+            // Dust: seeded specks scattered through the groove annulus,
+            // near-invisible individually.
+            for _ in 0..<500 {
+                let angle = rng.next() * 2 * Double.pi
+                let rr = (0.46 + 0.518 * sqrt(rng.next())) * Double(radius)
+                let speck = CGFloat(0.8 + rng.next() * 1.6) * s
+                let px = center.x + CGFloat(cos(angle) * rr)
+                let py = center.y + CGFloat(sin(angle) * rr)
+                cg.setFillColor(UIColor(white: 1,
+                                        alpha: CGFloat(0.02 + rng.next() * 0.03)).cgColor)
+                cg.fillEllipse(in: CGRect(x: px - speck / 2, y: py - speck / 2,
+                                          width: speck, height: speck))
+            }
+
+            // Hairline scratches: a few short arcs following the grooves
+            // and two radial hairlines, all barely there.
+            for _ in 0..<8 {
+                let rr = CGFloat(0.47 + rng.next() * 0.49) * radius
+                let start = CGFloat(rng.next() * 2 * Double.pi)
+                let length = CGFloat(0.05 + rng.next() * 0.25)
+                arc(at: rr, from: start, to: start + length, width: 0.6 * s,
+                    color: UIColor(white: 1, alpha: 0.03))
+            }
+            cg.setStrokeColor(UIColor(white: 1, alpha: 0.025).cgColor)
+            cg.setLineWidth(0.6 * s)
+            for _ in 0..<2 {
+                let angle = CGFloat(rng.next() * 2 * Double.pi)
+                let r1 = CGFloat(0.50 + rng.next() * 0.2) * radius
+                let r2 = r1 + CGFloat(0.08 + rng.next() * 0.15) * radius
+                cg.move(to: CGPoint(x: center.x + cos(angle) * r1,
+                                    y: center.y + sin(angle) * r1))
+                cg.addLine(to: CGPoint(x: center.x + cos(angle) * r2,
+                                       y: center.y + sin(angle) * r2))
+                cg.strokePath()
+            }
         }
     }
 
@@ -477,6 +623,53 @@ struct VinylDiscView: View {
                               y: pivot.y + dir.dy * armLength)
             let dark = Color(red: 0.09, green: 0.09, blue: 0.10)
             let metal = Color(white: 0.78)
+
+            // Soft shadow of the whole arm on the record surface: the
+            // same silhouette in flat black, slightly wider, offset
+            // down-left. Drawn first so the arm sits on top of it; no
+            // blur, just the one extra silhouette pass.
+            let shadowOff = CGPoint(x: -0.014 * radius, y: 0.022 * radius)
+            let shadowColor = Color.black.opacity(0.18)
+            func sh(_ p: CGPoint) -> CGPoint {
+                CGPoint(x: p.x + shadowOff.x, y: p.y + shadowOff.y)
+            }
+            let shadowStubEnd = sh(CGPoint(x: pivot.x - dir.dx * 0.24 * radius,
+                                           y: pivot.y - dir.dy * 0.24 * radius))
+            var shadowStub = Path()
+            shadowStub.move(to: sh(pivot))
+            shadowStub.addLine(to: shadowStubEnd)
+            context.stroke(shadowStub, with: .color(shadowColor),
+                           style: StrokeStyle(lineWidth: 0.10 * radius, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(
+                x: shadowStubEnd.x - 0.085 * radius, y: shadowStubEnd.y - 0.085 * radius,
+                width: 0.17 * radius, height: 0.17 * radius)), with: .color(shadowColor))
+            var shadowTube = Path()
+            shadowTube.move(to: sh(pivot))
+            shadowTube.addLine(to: sh(tip))
+            context.stroke(shadowTube, with: .color(shadowColor),
+                           style: StrokeStyle(lineWidth: 0.06 * radius, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(
+                x: sh(pivot).x - 0.12 * radius, y: sh(pivot).y - 0.12 * radius,
+                width: 0.24 * radius, height: 0.24 * radius)), with: .color(shadowColor))
+            let shadowHeadAngle = displayed + 18 * Double.pi / 180
+            let shadowHeadDir = CGVector(dx: CGFloat(cos(shadowHeadAngle)),
+                                         dy: CGFloat(sin(shadowHeadAngle)))
+            let shadowHeadPerp = CGVector(dx: -shadowHeadDir.dy, dy: shadowHeadDir.dx)
+            let shadowHalf = 0.048 * radius
+            let shadowTip = sh(tip)
+            let shadowBack = sh(CGPoint(x: tip.x - shadowHeadDir.dx * 0.20 * radius,
+                                        y: tip.y - shadowHeadDir.dy * 0.20 * radius))
+            var shadowShell = Path()
+            shadowShell.move(to: CGPoint(x: shadowTip.x + shadowHeadPerp.dx * shadowHalf,
+                                         y: shadowTip.y + shadowHeadPerp.dy * shadowHalf))
+            shadowShell.addLine(to: CGPoint(x: shadowTip.x - shadowHeadPerp.dx * shadowHalf,
+                                            y: shadowTip.y - shadowHeadPerp.dy * shadowHalf))
+            shadowShell.addLine(to: CGPoint(x: shadowBack.x - shadowHeadPerp.dx * shadowHalf * 0.8,
+                                            y: shadowBack.y - shadowHeadPerp.dy * shadowHalf * 0.8))
+            shadowShell.addLine(to: CGPoint(x: shadowBack.x + shadowHeadPerp.dx * shadowHalf * 0.8,
+                                            y: shadowBack.y + shadowHeadPerp.dy * shadowHalf * 0.8))
+            shadowShell.closeSubpath()
+            context.fill(shadowShell, with: .color(shadowColor))
 
             // Counterweight stub behind the pivot, with its weight disc.
             let stubEnd = CGPoint(x: pivot.x - dir.dx * 0.24 * radius,
