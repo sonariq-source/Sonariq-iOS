@@ -19,7 +19,7 @@ enum LyricsIdentity {
 static func versionMarkers(_ title: String) -> Set<String> {
 var segments: [String] = []
 var depth = 0
-var current = ""
+var current = "【", "】"
 for char in title {
 switch char {
 case "(", "[":
