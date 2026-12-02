@@ -604,8 +604,12 @@ final class PlayerService: ObservableObject {
             var outAnalysis: TrackAnalysis?
             var inAnalysis: TrackAnalysis?
             if mixOn {
-                let currentURL = currentSong.assetURL
-                    ?? (await TrackCache.shared.existingLocalFile(for: currentSong))
+                let currentURL: URL?
+                if let asset = currentSong.assetURL {
+                    currentURL = asset
+                } else {
+                    currentURL = await TrackCache.shared.existingLocalFile(for: currentSong)
+                }
                 if let currentURL {
                     outAnalysis = await TrackAnalyzer.analyze(fileURL: currentURL,
                                                               trackId: Self.analysisKey(for: currentSong))
