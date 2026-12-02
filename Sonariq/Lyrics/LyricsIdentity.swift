@@ -36,7 +36,7 @@ if depth > 0 { current.append(char)}
 }
 if let dash = title.range(of: " - ", options:.backwards) {
 let tail = String(title[dash.upperBound...])
-if!tail.trimmingCharacters(in:.whitespaces).isEmpty {
+if !tail.trimmingCharacters(in:.whitespaces).isEmpty {
 segments.append(tail)
 }
 }
@@ -48,7 +48,7 @@ markers.formUnion(markersIn(segment))
 // that simply ends in the word declares its version with its last
 // word. Only the final word is read.
 let normalised = normalizeName(title)
-let lastWord = normalised.split(separator: " ").last.map(String.init)?? normalised
+let lastWord = normalised.split(separator: " ").last.map(String.init) ?? normalised
 switch lastWord {
 case "remix": markers.insert("remix")
 case "live": markers.insert("live")
@@ -100,7 +100,7 @@ static func normalizeName(_ raw: String) -> String {
 var out = ""
 out.reserveCapacity(raw.count)
 for char in raw.lowercased() {
-out.append(char.isLetter || char.isNumber? char: " ")
+out.append(char.isLetter || char.isNumber ? char: " ")
 }
 return out.split(whereSeparator: { $0.isWhitespace})
 .map(String.init)
@@ -135,7 +135,7 @@ return true
 }
 let wantedPrimary = primaryArtist(wanted)
 let offeredPrimary = primaryArtist(offered)
-return!wantedPrimary.isEmpty && wantedPrimary == offeredPrimary
+return !wantedPrimary.isEmpty && wantedPrimary == offeredPrimary
 }
 
 private static let artistSeparatorRegex = try! NSRegularExpression(
@@ -266,7 +266,7 @@ in: lrc, range: NSRange(location: 0, length: ns.length)
 ), match.numberOfRanges == 2 else { return nil}
 let value = ns.substring(with: match.range(at: 1))
 .trimmingCharacters(in:.whitespaces)
-return value.isEmpty? nil: value
+return value.isEmpty ? nil: value
 }
 
 private static let ttmlTitleRegex = try! NSRegularExpression(
@@ -284,6 +284,6 @@ in: ttml, range: NSRange(location: 0, length: ns.length)
 ), match.numberOfRanges == 2 else { return nil}
 let value = ns.substring(with: match.range(at: 1))
 .trimmingCharacters(in:.whitespacesAndNewlines)
-return value.isEmpty? nil: value
+return value.isEmpty ? nil: value
 }
 }
