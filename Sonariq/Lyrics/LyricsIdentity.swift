@@ -70,7 +70,7 @@ if text.contains("radio edit") { found.insert("radioEdit")}
 if text.contains("remaster") { found.insert("remastered")}
 // Word-boundaried, so "olive" and "delivered" do not declare a
 // concert: the segment's words are compared whole.
-if text.split(whereSeparator: { $0.isWhitespace }).map(String.init).contains("live") {
+if text.split(whereSeparator: { $0.isWhitespace}).map(String.init).contains("live") {
 found.insert("live")
 }
 return found
