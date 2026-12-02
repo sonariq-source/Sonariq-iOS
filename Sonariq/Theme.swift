@@ -7,6 +7,7 @@ enum Theme {
     static let surface = Color(red: 0.12, green: 0.10, blue: 0.16)
     static let surface2 = Color(red: 0.17, green: 0.14, blue: 0.22)
     static let coral = Color(red: 1.00, green: 0.44, blue: 0.38)
+    static let emerald = Color(red: 0.06, green: 0.73, blue: 0.51)
     static let orchid = Color(red: 0.76, green: 0.47, blue: 1.00)
     static let cyan = Color(red: 0.38, green: 0.89, blue: 1.00)
     static let text = Color.white

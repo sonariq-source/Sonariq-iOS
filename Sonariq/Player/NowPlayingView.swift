@@ -84,17 +84,19 @@ struct NowPlayingView: View {
 
     // MARK: - Vinyl layout
 
-    /// Vinyl composition: the oversized disc anchored toward the top-left
-    /// (partly off the leading edge), then a bottom-centre stack of artist,
-    /// title, and one horizontal transport row. Progress lives on the
-    /// disc's rim arc, so there is no straight slider in this style.
+    /// Vinyl composition: a big record centred horizontally in the
+    /// upper-middle of the screen, occupying most of the width, then a
+    /// bottom-centre stack of artist, title, and one horizontal transport
+    /// row. Progress lives on the full ring around the record, so there
+    /// is no straight slider in this style. In landscape the same centred
+    /// record simply adapts to the available frame.
     private func vinylLayout(song: Song) -> some View {
         GeometryReader { geo in
-            let discSize = geo.size.width * 1.06
+            let discSize = min(geo.size.width * 0.94, geo.size.height * 0.62)
             VStack(spacing: 0) {
                 VinylDiscView(song: song)
                     .frame(width: discSize, height: discSize)
-                    .offset(x: -geo.size.width * 0.14, y: -18)
+                    .padding(.top, 10)
 
                 Spacer(minLength: 8)
 
