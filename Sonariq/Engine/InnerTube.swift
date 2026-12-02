@@ -192,7 +192,7 @@ final class InnerTube {
 
     // MARK: Transport
 
-    private func musicRequest(endpoint: String, body: [String: Any]) async throws -> [String: Any] {
+    private func musicRequest(endpoint: String, body: [String: Any], country: String? = nil) async throws -> [String: Any] {
         let url = URL(string: "\(Self.musicHost)/\(endpoint)?prettyPrint=false&hl=en")!
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -212,7 +212,7 @@ final class InnerTube {
         client["clientName"] = "WEB_REMIX"
         client["clientVersion"] = Self.webRemixVersion
         client["hl"] = "en"
-        client["gl"] = "US"
+        client["gl"] = country ?? "US"
         if let v = visitorData { client["visitorData"] = v }
         context["client"] = client
         context["user"] = ["lockedSafetyMode": false]
@@ -240,8 +240,8 @@ final class InnerTube {
     }
 
     /// Album / artist / playlist page: header plus its track list.
-    func browse(browseId: String) async throws -> BrowseResult {
-        let json = try await musicRequest(endpoint: "browse", body: ["browseId": browseId])
+    func browse(browseId: String, country: String? = nil) async throws -> BrowseResult {
+        let json = try await musicRequest(endpoint: "browse", body: ["browseId": browseId], country: country)
         var title = "", subtitle = "", artwork: URL?
         if let header = J.dict(json["header"]) {
             if let h = J.dict(header["musicDetailHeaderRenderer"]) {
@@ -258,6 +258,56 @@ final class InnerTube {
         let tracks: [RemoteTrack] = renderers.compactMap { Self.parseTrack($0)?.track }
             .filter { seen.insert($0.videoId).inserted }
         return BrowseResult(title: title, subtitle: subtitle, artworkURL: artwork, tracks: tracks)
+    }
+
+    /// The charts page for a country (nil = default region), as a flat track
+    /// list in chart order. Any failure yields an empty list.
+    func charts(country: String?) async -> [RemoteTrack] {
+        do {
+            return try await browse(browseId: "FEmusic_charts", country: country).tracks
+        } catch {
+            return []
+        }
+    }
+
+    /// The up-next / related list for a track, from the "next" endpoint's
+    /// playlist panel. Any failure yields an empty list. Results are deduped
+    /// by videoId; the seed itself may appear and is left for callers to drop.
+    func related(videoId: String) async -> [RemoteTrack] {
+        do {
+            let json = try await musicRequest(endpoint: "next", body: [
+                "videoId": videoId,
+                "playlistId": "RDAMVM\(videoId)",
+                "racyCheckOk": true,
+                "contentCheckOk": true,
+            ])
+            let renderers = J.collectRenderers(json, named: "playlistPanelVideoRenderer")
+            var seen = Set<String>()
+            var tracks: [RemoteTrack] = []
+            for r in renderers {
+                guard let vid = J.str(J.dict(J.dict(r["navigationEndpoint"])?["watchEndpoint"])?["videoId"]),
+                      !vid.isEmpty, seen.insert(vid).inserted else { continue }
+                let title = J.runsText(r["title"])
+                guard !title.isEmpty else { continue }
+                let byline = J.runsText(r["longBylineText"])
+                let artist = byline.split(separator: "•").first
+                    .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+                let duration = J.str(J.dict(r["lengthText"])?["simpleText"])
+                    .flatMap { Self.parseDuration($0) } ?? 0
+                // Panel thumbnails are a bare array here, not wrapped in a
+                // thumbnail renderer, so read them directly as a fallback.
+                let art = (J.lastThumb(r["thumbnail"])
+                    ?? J.arr(J.dict(r["thumbnail"])?["thumbnails"])?.last
+                        .flatMap { J.str(J.dict($0)?["url"]) })
+                    .flatMap(URL.init(string:))
+                tracks.append(RemoteTrack(videoId: vid, title: title, artist: artist,
+                                          album: "", duration: duration, artworkURL: art,
+                                          isExplicit: false))
+            }
+            return tracks
+        } catch {
+            return []
+        }
     }
 
     // MARK: Search parsing

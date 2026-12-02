@@ -56,6 +56,15 @@ SWIFT = [
     ("VinylDiscView.swift", "Player", [APP]),
     ("CollectionDownloader.swift", "Engine", [APP]),
     ("ArtworkPalette.swift", "UI", [APP]),
+    ("TrackAnalysis.swift", "Engine", [APP]),
+    ("TrackAnalyzer.swift", "Engine", [APP]),
+    ("TransitionPlanner.swift", "Engine", [APP]),
+    ("AutoplayEngine.swift", "Engine", [APP]),
+    ("ListeningStats.swift", "Engine", [APP]),
+    ("LyricsIdentity.swift", "Lyrics", [APP]),
+    ("TranscriptionClient.swift", "Lyrics", [APP]),
+    ("AiLyricsEngine.swift", "Lyrics", [APP]),
+    ("StatsView.swift", "UI", [APP]),
 ]
 SUBGROUPS = ["Models", "Library", "Player", "Lyrics", "Audio", "UI", "Home",
              "Queue", "LiveActivity", "Engine", "Search"]
@@ -101,6 +110,7 @@ tgt_dbg = nid()
 tgt_rel = nid()
 widget_dbg = nid()
 widget_rel = nid()
+secrets_ref = nid()
 
 
 def ser(v):
@@ -116,12 +126,16 @@ def ser(v):
     return '"%s"' % s.replace('"', '\\"')
 
 
-def cfg_ref_line(i, name, settings):
+def cfg_ref_line(i, name, settings, base_ref=None):
+    base = ""
+    if base_ref is not None:
+        base = "\t\t\tbaseConfigurationReference = %s /* Secrets.xcconfig */;\n" % base_ref
     return (
         "\t\t%s /* %s */ = {\n"
         "\t\t\tisa = XCBuildConfiguration;\n"
+        "%s"
         "\t\t\tbuildSettings = %s;\n"
-        '\t\t\tname = %s;\n\t\t};\n' % (i, name, ser(settings), name)
+        '\t\t\tname = %s;\n\t\t};\n' % (i, name, base, ser(settings), name)
     )
 
 
@@ -273,6 +287,10 @@ out.append(
     % xcconfig_ref
 )
 out.append(
+    "\t\t%s /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = \"<group>\"; };"
+    % secrets_ref
+)
+out.append(
     "\t\t%s /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = \"<group>\"; };"
     % widget_plist_ref
 )
@@ -314,7 +332,7 @@ out.append(
     % (main_group, sonariq_group, widget_group, products_group)
 )
 top_refs = [fr[idx] for idx, (f, g, t) in enumerate(SWIFT) if g is None]
-children = top_refs + [subgroup_ids[n] for n in SUBGROUPS] + [plist_ref, xcconfig_ref]
+children = top_refs + [subgroup_ids[n] for n in SUBGROUPS] + [plist_ref, xcconfig_ref, secrets_ref]
 out.append(
     "\t\t%s /* Sonariq */ = {isa = PBXGroup; children = (%s); name = Sonariq; path = Sonariq; sourceTree = \"<group>\"; };"
     % (sonariq_group, "".join(c + "," for c in children))
@@ -385,8 +403,8 @@ out.append("/* End PBXTargetDependency section */")
 out.append("\n/* Begin XCBuildConfiguration section */")
 out.append(cfg_ref_line(proj_dbg, "Debug", proj_debug))
 out.append(cfg_ref_line(proj_rel, "Release", proj_release))
-out.append(cfg_ref_line(tgt_dbg, "Debug", tgt_debug))
-out.append(cfg_ref_line(tgt_rel, "Release", tgt_release))
+out.append(cfg_ref_line(tgt_dbg, "Debug", tgt_debug, base_ref=secrets_ref))
+out.append(cfg_ref_line(tgt_rel, "Release", tgt_release, base_ref=secrets_ref))
 out.append(cfg_ref_line(widget_dbg, "Debug", widget_debug))
 out.append(cfg_ref_line(widget_rel, "Release", widget_release))
 out.append("/* End XCBuildConfiguration section */")

@@ -53,6 +53,18 @@ actor TrackCache {
         }
     }
 
+    /// The on-disk file for a track that is already fully cached, else nil.
+    /// Local tracks answer their own asset URL.
+    func existingLocalFile(for song: Song) -> URL? {
+        if let asset = song.assetURL { return asset }
+        guard let videoId = song.videoId else { return nil }
+        for ext in ["m4a", "webm"] {
+            let url = cachedURL(videoId: videoId, ext: ext)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
     /// True when the track is already fully on disk.
     func isCached(_ song: Song) -> Bool {
         guard let videoId = song.videoId else { return false }

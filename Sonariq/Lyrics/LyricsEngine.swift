@@ -37,6 +37,9 @@ struct LyricsResult {
     let sourceName: String
     let rawText: String
     let format: LyricsFormat
+    /// True for AI transcriptions: they stand in only until a provider
+    /// result exists, and a later lookup always re-asks the providers.
+    var isProvisional: Bool = false
     var hasWordTimings: Bool { lines.contains(where: { $0.isWordSynced }) }
 }
 
@@ -72,14 +75,51 @@ enum LyricsEngine {
     private static let providers: [any LyricsProvider] = [LrcRedProvider(), LrcLibProvider()]
     private static let timeoutSeconds = 12.0
 
+    /// The identity/quality gate every result must pass, at ingestion and
+    /// on cache reads alike: placeholder documents (a catalogue's "no
+    /// lyrics" card served as content) are refused, and a document that
+    /// declares its own title/artist must be the same recording the player
+    /// asked for — same names, compatible version (a remix's words are not
+    /// the original's). Documents that declare nothing pass on the
+    /// provider's own matching, as before.
+    static func acceptable(lines: [LyricsLine], rawText: String,
+                           format: LyricsFormat, query: LyricsQuery) -> Bool {
+        if LyricsIdentity.isPlaceholderOnly(texts: lines.map(\.text)) { return false }
+        switch format {
+        case .lrc:
+            let declared = LyricsIdentity.declaredTitleArtist(lrc: rawText)
+            if let title = declared.title, let artist = declared.artist {
+                return LyricsIdentity.identityAccepted(trackTitle: query.title,
+                                                       trackArtist: query.artist,
+                                                       candidateTitle: title,
+                                                       candidateArtist: artist)
+            }
+            if let title = declared.title {
+                return LyricsIdentity.namesMatch(query: query.title, candidate: title)
+                    && LyricsIdentity.versionsCompatible(trackTitle: query.title, candidateTitle: title)
+            }
+            return true
+        case .ttml:
+            guard let title = LyricsIdentity.declaredTitle(ttml: rawText) else { return true }
+            return LyricsIdentity.namesMatch(query: query.title, candidate: title)
+                && LyricsIdentity.versionsCompatible(trackTitle: query.title, candidateTitle: title)
+        }
+    }
+
     static func fetch(for song: Song) async -> LyricsResult? {
         let query = LyricsQuery(song: song)
-        if let cached = LyricsCache.load(query: query) { return cached }
+        let cached = LyricsCache.load(query: query)
+        // A real provider document in the cache settles the lookup. A
+        // provisional AI transcription does not: the providers are asked
+        // again, and the transcription is only the fallback.
+        if let cached, !cached.isProvisional { return cached }
         let result: LyricsResult?? = await withTimeout(timeoutSeconds) {
             await withTaskGroup(of: LyricsResult?.self, returning: LyricsResult?.self) { group in
                 for provider in providers {
                     group.addTask {
-                        guard let fetched = await provider.fetch(query), !fetched.lines.isEmpty else { return nil }
+                        guard let fetched = await provider.fetch(query), !fetched.lines.isEmpty,
+                              acceptable(lines: fetched.lines, rawText: fetched.rawText,
+                                         format: fetched.format, query: query) else { return nil }
                         return LyricsResult(lines: fetched.lines, sourceName: provider.name,
                                             rawText: fetched.rawText, format: fetched.format)
                     }
@@ -97,8 +137,40 @@ enum LyricsEngine {
             }
         }
         let unwrapped = result ?? nil
-        if let unwrapped { LyricsCache.save(unwrapped, query: query) }
-        return unwrapped
+        if let unwrapped {
+            LyricsCache.save(unwrapped, query: query)
+            return unwrapped
+        }
+        return cached
+    }
+
+    /// Stores an AI transcription, but only into an empty cache: it never
+    /// overwrites a provider document, and it is marked provisional so
+    /// every later lookup re-asks the providers first.
+    static func storeTranscription(_ outcome: AiLyricsOutcome, for song: Song) {
+        let query = LyricsQuery(song: song)
+        guard LyricsCache.load(query: query) == nil else { return }
+        let result = LyricsResult(lines: outcome.lines, sourceName: "AI transcription",
+                                  rawText: lrcText(from: outcome.lines), format: .lrc,
+                                  isProvisional: true)
+        LyricsCache.save(result, query: query)
+    }
+
+    /// Serialises lines back to LRC (enhanced, with per-word stamps when
+    /// the lines carry word timings) so a stored transcription re-parses
+    /// to the same lines on load.
+    private static func lrcText(from lines: [LyricsLine]) -> String {
+        func stamp(_ ms: Int64) -> String {
+            String(format: "[%02d:%02d.%02d]", ms / 60_000, (ms % 60_000) / 1_000, (ms % 1_000) / 10)
+        }
+        func wordStamp(_ ms: Int64) -> String {
+            String(format: "<%02d:%02d.%02d>", ms / 60_000, (ms % 60_000) / 1_000, (ms % 1_000) / 10)
+        }
+        return lines.map { line in
+            if line.words.isEmpty { return stamp(line.timeMs) + line.text }
+            let runs = line.words.map { wordStamp($0.startMs) + $0.text }.joined(separator: " ")
+            return stamp(line.timeMs) + runs
+        }.joined(separator: "\n")
     }
 
     /// Runs [work], giving up after [seconds] and returning nil.
@@ -146,6 +218,25 @@ private enum LyricsCache {
         let format: String // "ttml" or "lrc"
         let text: String
         let fetchedAt: Date
+        let provisional: Bool
+
+        init(source: String, format: String, text: String, fetchedAt: Date, provisional: Bool) {
+            self.source = source
+            self.format = format
+            self.text = text
+            self.fetchedAt = fetchedAt
+            self.provisional = provisional
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            source = try c.decode(String.self, forKey: .source)
+            format = try c.decode(String.self, forKey: .format)
+            text = try c.decode(String.self, forKey: .text)
+            fetchedAt = try c.decode(Date.self, forKey: .fetchedAt)
+            // Entries written before provisional results existed are real.
+            provisional = try c.decodeIfPresent(Bool.self, forKey: .provisional) ?? false
+        }
     }
 
     private static var directory: URL {
@@ -170,7 +261,12 @@ private enum LyricsCache {
         let format = LyricsFormat(rawValue: entry.format) ?? .lrc
         let lines = format == .ttml ? TtmlLyrics.parse(entry.text) : LRCParser.parse(entry.text)
         guard !lines.isEmpty else { return nil }
-        return LyricsResult(lines: lines, sourceName: entry.source, rawText: entry.text, format: format)
+        // The same gate as at ingestion: a placeholder or a wrong-recording
+        // document cached before the gate existed reads as a miss.
+        guard LyricsEngine.acceptable(lines: lines, rawText: entry.text,
+                                      format: format, query: query) else { return nil }
+        return LyricsResult(lines: lines, sourceName: entry.source, rawText: entry.text,
+                            format: format, isProvisional: entry.provisional)
     }
 
     static func save(_ result: LyricsResult, query: LyricsQuery) {
@@ -178,7 +274,8 @@ private enum LyricsCache {
         let entry = Entry(source: result.sourceName,
                           format: result.format.rawValue,
                           text: result.rawText,
-                          fetchedAt: Date())
+                          fetchedAt: Date(),
+                          provisional: result.isProvisional)
         guard !entry.text.isEmpty,
               let data = try? JSONEncoder().encode(entry) else { return }
         try? data.write(to: directory.appendingPathComponent(key(for: query) + ".json"))

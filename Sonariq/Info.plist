@@ -38,6 +38,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>TranscriptionApiKey</key>
+	<string>$(TRANSCRIPTION_API_KEY)</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Sonariq needs access to your music library to play your songs.</string>
 	<key>NSSupportsLiveActivities</key>
