@@ -8,10 +8,10 @@ struct LyricsView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            ArtworkBackdrop()
             if player.lyricsLoading && player.currentLyrics.isEmpty {
                 ProgressView()
-                    .tint(Theme.coral)
+                    .tint(Theme.accent)
             } else if player.currentLyrics.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "text.quote")
@@ -72,7 +72,7 @@ struct LyricsView: View {
             Text(line.text)
                 .font(.title3)
                 .bold(isCurrentLine(line))
-                .foregroundColor(isCurrentLine(line) ? Theme.coral : Theme.textDim)
+                .foregroundColor(isCurrentLine(line) ? Theme.accent : Theme.textDim)
                 .multilineTextAlignment(.center)
         }
     }
@@ -85,7 +85,7 @@ struct LyricsView: View {
         for (i, word) in line.words.enumerated() {
             let sung = active.map { i <= $0 } ?? false
             text = text + Text(word.text + (i < line.words.count - 1 ? " " : ""))
-                .foregroundColor(sung ? Theme.coral : Theme.textDim)
+                .foregroundColor(sung ? Theme.accent : Theme.textDim)
         }
         return text
     }

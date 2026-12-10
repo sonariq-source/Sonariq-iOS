@@ -5,14 +5,15 @@ import SwiftUI
 /// applies when nothing has been stored, so anyone who has never picked a
 /// style gets vinyl, and an explicitly stored choice is always respected.
 enum PlayerStyle: String, CaseIterable, Identifiable {
-    case standard, vinyl
+    case vinyl, pop, standard
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .standard: return "Standard"
         case .vinyl: return "Vinyl"
+        case .pop: return "Pop"
+        case .standard: return "Standard"
         }
     }
 
@@ -36,6 +37,8 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @EnvironmentObject private var player: PlayerService
     @ObservedObject private var stats = ListeningStats.shared
+    @ObservedObject private var haptics = MusicHapticsEngine.shared
+    @ObservedObject private var appLock = AppLockManager.shared
     @AppStorage("liveTheme") private var liveTheme = LiveTheme.off.rawValue
     @AppStorage("playerStyle") private var playerStyle = PlayerStyle.defaultStyle.rawValue
     @AppStorage("automixEnabled") private var automixEnabled = true
@@ -47,7 +50,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                LiveThemeBackground()
+                ArtworkBackdrop()
                 List {
                     Section {
                         Toggle("AutoMix", isOn: $automixEnabled)
@@ -146,9 +149,41 @@ struct SettingsView: View {
                     } header: {
                         Text("Appearance").foregroundColor(Theme.textDim)
                     } footer: {
-                        Text("Live themes animate behind Home and the player. "
-                             + "Vinyl is the default player style; picking Standard here "
-                             + "keeps the classic artwork player.")
+                        Text("Live themes animate over the blurred artwork backdrop. "
+                             + "Vinyl is the default player style; Pop is the square-cover "
+                             + "player, Standard the classic artwork player.")
+                            .foregroundColor(Theme.textDim)
+                    }
+
+                    Section {
+                        Toggle("Music haptics", isOn: Binding(
+                            get: { haptics.isEnabled },
+                            set: { haptics.setEnabled($0) }
+                        ))
+                        .foregroundColor(Theme.text)
+                        .disabled(!haptics.isSupported)
+                        Toggle("App lock (\(appLock.biometryLabel))", isOn: Binding(
+                            get: { appLock.isEnabled },
+                            set: { value in Task { await appLock.setEnabled(value) } }
+                        ))
+                        .foregroundColor(Theme.text)
+                        if let error = appLock.lastError, !appLock.isLocked {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundColor(Theme.accentSoft)
+                        }
+                    } header: {
+                        Text("Feel and privacy").foregroundColor(Theme.textDim)
+                    } footer: {
+                        Text(haptics.isSupported
+                             ? "Music haptics pulses with the beat measured from the "
+                               + "playing track's own audio. App lock asks for "
+                               + "\(appLock.biometryLabel) or your device passcode on "
+                               + "launch and after half a minute in the background."
+                             : "Music haptics needs a device with a haptic engine, "
+                               + "which this one does not have. App lock asks for "
+                               + "\(appLock.biometryLabel) or your device passcode on "
+                               + "launch and after half a minute in the background.")
                             .foregroundColor(Theme.textDim)
                     }
 

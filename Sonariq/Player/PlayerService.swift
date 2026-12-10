@@ -43,6 +43,16 @@ final class PlayerService: ObservableObject {
     @Published private(set) var sleepTimerEndsAt: Date?
     /// True when playback stops at the end of the current track.
     @Published private(set) var sleepAfterTrack = false
+    /// Shuffle: next (manual or at the boundary) picks a random queue
+    /// item instead of the following one.
+    @Published private(set) var shuffleEnabled =
+        UserDefaults.standard.bool(forKey: "shuffleEnabled")
+    /// Repeat mode for the track boundary.
+    @Published private(set) var repeatMode: RepeatMode =
+        RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeatMode") ?? "") ?? .off
+    /// Measured amplitude peaks of the current track's file (0...1,
+    /// evenly spaced), for the waveform seek bar. Empty until measured.
+    @Published private(set) var waveformPeaks: [Float] = []
 
     // MARK: Settings (UserDefaults-backed; Settings writes the same keys)
 
@@ -136,6 +146,13 @@ final class PlayerService: ObservableObject {
     /// the player lands in its error state instead.
     private var consecutiveRemoteFailures = 0
 
+    // Waveform / haptics measurement state
+    private var waveformTask: Task<Void, Never>?
+    private var hapticEnvelope: [Float] = []
+    private var hapticBucketSeconds: Double = 0.2
+    /// Queue indices played under shuffle, for a truthful Previous.
+    private var shuffleHistory: [Int] = []
+
     // Sleep timer state
     private var sleepTimer: Timer?
     private var sleepFadeTimer: Timer?
@@ -187,6 +204,9 @@ final class PlayerService: ObservableObject {
             .store(in: &cancellables)
 
         setupRemoteCommands()
+        MusicHapticsEngine.shared.positionProvider = { [weak self] in
+            self?.currentPositionSec() ?? 0
+        }
     }
 
     // MARK: - EQ mirroring
@@ -217,7 +237,43 @@ final class PlayerService: ObservableObject {
     func play(songs: [Song], startingAt index: Int) {
         guard songs.indices.contains(index) else { return }
         queue = songs
+        shuffleHistory = []
         hardStart(at: index)
+    }
+
+    func toggleShuffle() {
+        shuffleEnabled.toggle()
+        UserDefaults.standard.set(shuffleEnabled, forKey: "shuffleEnabled")
+        shuffleHistory = []
+        // A prepared transition targets the sequential next track,
+        // which shuffle/repeat-one no longer guarantees.
+        invalidatePrepared()
+        prepareTransition()
+    }
+
+    func cycleRepeatMode() {
+        repeatMode = repeatMode.next
+        UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode")
+        invalidatePrepared()
+        prepareTransition()
+    }
+
+    /// A random queue index other than [current], or nil for a
+    /// single-item queue.
+    private func randomIndex(excluding current: Int) -> Int? {
+        guard queue.count > 1 else { return nil }
+        var candidate = current
+        while candidate == current {
+            candidate = Int.random(in: queue.indices)
+        }
+        return candidate
+    }
+
+    /// Pushes the current playback state to the haptics engine.
+    private func syncHaptics() {
+        MusicHapticsEngine.shared.sync(
+            isPlaying: isPlaying, songId: currentSong?.id,
+            envelope: hapticEnvelope, bucketSeconds: hapticBucketSeconds)
     }
 
     func toggle() {
@@ -236,6 +292,7 @@ final class PlayerService: ObservableObject {
         currentDeck.playerNode.play()
         if transitioning { idleDeck.playerNode.play() }
         isPlaying = true
+        syncHaptics()
         updateNowPlayingInfo()
     }
 
@@ -244,6 +301,7 @@ final class PlayerService: ObservableObject {
         deckA.playerNode.pause()
         deckB.playerNode.pause()
         isPlaying = false
+        syncHaptics()
         updateNowPlayingInfo()
     }
 
@@ -260,12 +318,22 @@ final class PlayerService: ObservableObject {
             beginTransition(plan, fadeOverride: min(plan.fadeDuration, 2.5))
             return
         }
+        if shuffleEnabled, let target = randomIndex(excluding: i) {
+            shuffleHistory.append(i)
+            hardStart(at: target)
+            return
+        }
         hardStart(at: (i + 1) % queue.count)
     }
 
     func previous() {
         guard let i = currentIndex, !queue.isEmpty else { return }
         if progress > 3 { seek(to: 0); return }
+        if shuffleEnabled, let last = shuffleHistory.popLast(),
+           queue.indices.contains(last) {
+            hardStart(at: last)
+            return
+        }
         hardStart(at: (i - 1 + queue.count) % queue.count)
     }
 
@@ -275,6 +343,7 @@ final class PlayerService: ObservableObject {
         guard deck.file != nil else { return }
         scheduleSegment(on: deck, fromSec: seconds, autoplay: isPlaying)
         progress = seconds
+        MusicHapticsEngine.shared.noteSeek()
         updateNowPlayingInfo()
     }
 
@@ -337,6 +406,11 @@ final class PlayerService: ObservableObject {
         progress = 0
         currentLyrics = []
         lyricsLoading = false
+        waveformTask?.cancel()
+        waveformPeaks = []
+        hapticEnvelope = []
+        shuffleHistory = []
+        syncHaptics()
         lastTransitionStyle = nil
         updateNowPlayingInfo()
         endLiveActivity()
@@ -516,6 +590,8 @@ final class PlayerService: ObservableObject {
         ensureEngineRunning()
         deck.playerNode.play()
         isPlaying = true
+        measureWaveform(fileURL: file.url, song: song)
+        syncHaptics()
         noteTrackStarted(song)
         updateNowPlayingInfo()
         loadLyrics(for: song)
@@ -629,6 +705,10 @@ final class PlayerService: ObservableObject {
         // At the end of the queue there is no next track to blend into;
         // autoplay (or the wrap) is handled at the boundary instead.
         guard i + 1 < queue.count else { return }
+        // Under shuffle the next track is random, and under repeat-one
+        // it is this track again — a prepared blend into i+1 would be
+        // wrong, so the boundary is handled by hard start instead.
+        guard !shuffleEnabled, repeatMode != .one else { return }
         let fade = crossfadeSeconds
         guard automixEnabled || fade > 0 else { return }
         guard let currentSong else { return }
@@ -830,6 +910,10 @@ final class PlayerService: ObservableObject {
         if wasPlaying { incoming.playerNode.play() }
         if let style { lastTransitionStyle = Self.label(for: style) }
         let song = queue[nextIndex]
+        if let url = incoming.file?.url {
+            measureWaveform(fileURL: url, song: song)
+        }
+        syncHaptics()
         noteTrackStarted(song)
         updateNowPlayingInfo()
         loadLyrics(for: song)
@@ -904,6 +988,15 @@ final class PlayerService: ObservableObject {
             seek(to: 0)
             return
         }
+        if repeatMode == .one {
+            hardStart(at: i)
+            return
+        }
+        if shuffleEnabled, let target = randomIndex(excluding: i) {
+            shuffleHistory.append(i)
+            hardStart(at: target)
+            return
+        }
         if i + 1 < queue.count {
             hardStart(at: i + 1)
             return
@@ -915,12 +1008,19 @@ final class PlayerService: ObservableObject {
                 if !extra.isEmpty {
                     self.queue.append(contentsOf: extra)
                     self.hardStart(at: i + 1)
-                } else {
+                } else if self.repeatMode == .all {
                     self.hardStart(at: 0)
+                } else {
+                    self.pause()
+                    self.seek(to: 0)
                 }
             }
-        } else {
+        } else if repeatMode == .all {
             hardStart(at: 0)
+        } else {
+            // Repeat off and no autoplay: the queue ends here.
+            pause()
+            seek(to: 0)
         }
     }
 
@@ -1138,6 +1238,103 @@ final class PlayerService: ObservableObject {
                 self.remoteArtworkImage = image
                 if self.currentSong?.id == song.id { self.updateNowPlayingInfo() }
             }
+        }
+    }
+
+    // MARK: - Waveform and haptics envelope
+
+    /// Measures the track file's amplitude peaks off the main actor:
+    /// a coarse set for the waveform seek bar and a fine envelope
+    /// (one peak every 0.2s) for rhythm haptics. Both come from the
+    /// actual audio samples; failure leaves them empty and the UI
+    /// falls back to a plain seek bar.
+    private func measureWaveform(fileURL: URL, song: Song) {
+        waveformTask?.cancel()
+        waveformPeaks = []
+        hapticEnvelope = []
+        let songId = song.id
+        waveformTask = Task.detached(priority: .utility) {
+            guard let measured = Self.measurePeaks(fileURL: fileURL),
+                  !Task.isCancelled else { return }
+            await MainActor.run {
+                guard self.currentSong?.id == songId else { return }
+                self.waveformPeaks = measured.waveform
+                self.hapticEnvelope = measured.envelope
+                self.hapticBucketSeconds = measured.bucketSeconds
+                self.syncHaptics()
+            }
+        }
+    }
+
+    private nonisolated static func measurePeaks(
+        fileURL: URL
+    ) -> (waveform: [Float], envelope: [Float], bucketSeconds: Double)? {
+        guard let file = try? AVAudioFile(forReading: fileURL) else { return nil }
+        let format = file.processingFormat
+        let sampleRate = format.sampleRate
+        guard sampleRate > 0, file.length > 0 else { return nil }
+        let bucketSeconds = 0.2
+        let framesPerBucket = max(1, Int(sampleRate * bucketSeconds))
+        let bucketCount = max(1, Int(file.length) / framesPerBucket)
+        var envelope = [Float](repeating: 0, count: bucketCount)
+        let chunkFrames: AVAudioFrameCount = 65_536
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format,
+                                            frameCapacity: chunkFrames) else { return nil }
+        var framePosition: Int64 = 0
+        while framePosition < file.length {
+            do {
+                try file.read(into: buffer, frameCount: chunkFrames)
+            } catch {
+                break
+            }
+            let count = Int(buffer.frameLength)
+            guard count > 0, let channels = buffer.floatChannelData else { break }
+            let channelCount = Int(format.channelCount)
+            for frame in 0..<count {
+                var peak: Float = 0
+                for channel in 0..<channelCount {
+                    peak = max(peak, abs(channels[channel][frame]))
+                }
+                let bucket = min(Int(framePosition + Int64(frame)) / framesPerBucket,
+                                 bucketCount - 1)
+                if peak > envelope[bucket] { envelope[bucket] = peak }
+            }
+            framePosition += Int64(count)
+            if count < Int(chunkFrames) { break }
+        }
+        let loudest = envelope.max() ?? 0
+        guard loudest > 0.01 else { return nil }
+        // Normalise so quiet masters still show a readable waveform;
+        // a gentle curve lifts low-level detail.
+        let normalized = envelope.map { pow(min($0 / loudest, 1), 0.7) }
+        let waveformCount = 96
+        var waveform = [Float](repeating: 0, count: waveformCount)
+        for (index, value) in normalized.enumerated() {
+            let slot = min(index * waveformCount / max(normalized.count, 1),
+                           waveformCount - 1)
+            waveform[slot] = max(waveform[slot], value)
+        }
+        return (waveform, normalized, bucketSeconds)
+    }
+}
+
+/// Repeat behaviour at the track boundary.
+enum RepeatMode: String {
+    case off, all, one
+
+    var next: RepeatMode {
+        switch self {
+        case .off: return .all
+        case .all: return .one
+        case .one: return .off
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .off: return "Repeat off"
+        case .all: return "Repeat all"
+        case .one: return "Repeat one"
         }
     }
 }

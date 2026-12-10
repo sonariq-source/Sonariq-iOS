@@ -121,7 +121,7 @@ struct VinylDiscView: View {
                         .position(center)
                     Circle()
                         .trim(from: 0, to: shownFraction)
-                        .stroke(Theme.emerald,
+                        .stroke(Theme.accent,
                                 style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .frame(width: ringD, height: ringD)
@@ -129,7 +129,7 @@ struct VinylDiscView: View {
 
                     // Playhead dot on the ring.
                     Circle()
-                        .fill(Theme.emerald)
+                        .fill(Theme.accent)
                         .frame(width: 11, height: 11)
                         .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
                         .position(point(center: center, radius: ringR,
@@ -427,7 +427,7 @@ struct VinylDiscView: View {
     /// below the centre, like a real pressing. Never blank.
     private func fallbackLabel(diameter: CGFloat) -> some View {
         ZStack {
-            Circle().fill(Color(red: 0.02, green: 0.32, blue: 0.22))
+            Circle().fill(Color(white: 0.16))
             Circle()
                 .stroke(Color.white.opacity(0.18), lineWidth: 1)
                 .padding(diameter * 0.015)
@@ -605,11 +605,11 @@ struct VinylDiscView: View {
                               to end: CGFloat, width: CGFloat, alpha: CGFloat) {
                 let fringe: CGFloat = 1.2 * .pi / 180
                 arc(at: arcRadius, from: start - fringe, to: end - fringe,
-                    width: width, color: UIColor(red: 1, green: 0.25, blue: 0.2, alpha: 0.02))
+                    width: width, color: UIColor(white: 1, alpha: 0.02))
                 arc(at: arcRadius, from: start, to: end,
-                    width: width, color: UIColor(red: 0.3, green: 1, blue: 0.35, alpha: 0.015))
+                    width: width, color: UIColor(white: 1, alpha: 0.015))
                 arc(at: arcRadius, from: start + fringe, to: end + fringe,
-                    width: width, color: UIColor(red: 0.25, green: 0.45, blue: 1, alpha: 0.02))
+                    width: width, color: UIColor(white: 1, alpha: 0.02))
                 arc(at: arcRadius, from: start, to: end, width: width,
                     color: UIColor(white: 1, alpha: alpha))
             }

@@ -58,9 +58,14 @@ Get **Sonariq-unsigned.ipa** from the [latest release](https://github.com/sonari
 - **Sample-accurate progress** and seeking, headphone-unplug pause, and call-interruption handling.
 
 ### 🫧 Design
-- **Liquid Glass interface** on iOS 26 and newer — mini player, controls, and cards rendered in true glass.
-- **Frosted-material fallback** on older iOS, same layout.
-- **Prism theme** — matte midnight/plum with coral, orchid, and cyan accents, dark by design.
+- **Liquid Glass interface** on iOS 26 and newer — dock, mini player, search field, controls, and cards rendered in true refracting glass.
+- **Layered glass fallback** on iOS 17–25 — blur material with a refraction sheen, specular top edge, inner stroke, and soft shadow, same layout.
+- **Monochrome chrome** — black-and-white interface floating over the current artwork, heavily blurred; colour comes from the artwork alone.
+- **Glass dock** — a floating bottom dock in portrait that becomes a vertical side dock in landscape, with a pill mini player and a sliding selection highlight.
+- **Three player styles** — Vinyl (the default turntable), Pop (big square cover), and Standard. Portrait shows one prominent synced lyric line with the next line dimmed, a waveform seek bar measured from the track's own audio, and a five-button transport with shuffle and repeat.
+- **Custom playlist covers** — pick a photo, crop it square with pan and zoom, and it shows wherever that playlist appears.
+- **Music haptics** — on devices with a haptic engine, playback pulses with the beat measured from the track's amplitude envelope.
+- **App lock** — optional Face ID / Touch ID lock with device-passcode fallback, on launch and after time in the background.
 
 ---
 

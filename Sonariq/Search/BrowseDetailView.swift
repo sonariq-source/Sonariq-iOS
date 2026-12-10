@@ -13,9 +13,9 @@ struct BrowseDetailView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            ArtworkBackdrop()
             if loading {
-                ProgressView().tint(Theme.coral)
+                ProgressView().tint(Theme.accent)
             } else if let error {
                 Text(error)
                     .foregroundColor(Theme.textDim)
@@ -39,7 +39,7 @@ struct BrowseDetailView: View {
                                         .lineLimit(3)
                                 }
                                 Text("\(result.tracks.count) songs")
-                                    .foregroundColor(Theme.cyan)
+                                    .foregroundColor(Theme.accentSoft)
                                     .font(.caption).bold()
                             }
                             Spacer()
@@ -55,7 +55,7 @@ struct BrowseDetailView: View {
                                     .foregroundColor(.black)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(Theme.coral)
+                                    .background(Theme.accent)
                                     .cornerRadius(12)
                             }
                             .buttonStyle(.plain)
@@ -63,7 +63,7 @@ struct BrowseDetailView: View {
                             downloadAllButton(tracks: result.tracks)
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Color.white.opacity(0.06))
 
                     if !result.tracks.isEmpty {
                         Section {
@@ -98,7 +98,7 @@ struct BrowseDetailView: View {
                         } header: {
                             Text("Tracks").foregroundColor(Theme.textDim)
                         }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Color.white.opacity(0.06))
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -119,14 +119,14 @@ struct BrowseDetailView: View {
         case .saved:
             Label("Saved for offline", systemImage: "checkmark.circle.fill")
                 .bold()
-                .foregroundColor(Theme.cyan)
+                .foregroundColor(Theme.accentSoft)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background(Theme.surface2)
                 .cornerRadius(12)
         case .downloading(let done, let total):
             HStack(spacing: 10) {
-                ProgressView().tint(Theme.coral)
+                ProgressView().tint(Theme.accent)
                 Text("Downloading \(done) of \(total)")
                     .bold()
                     .foregroundColor(Theme.text)
@@ -141,7 +141,7 @@ struct BrowseDetailView: View {
             } label: {
                 Label("Retry \(failed) failed", systemImage: "arrow.clockwise")
                     .bold()
-                    .foregroundColor(Theme.coral)
+                    .foregroundColor(Theme.accent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(Theme.surface2)

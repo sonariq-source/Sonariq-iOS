@@ -14,13 +14,14 @@ struct SearchView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                ArtworkBackdrop()
                 VStack(spacing: 0) {
+                    glassSearchField
                     filterChips
                     Group {
                         if searching && results == nil {
                             Spacer()
-                            ProgressView().tint(Theme.coral)
+                            ProgressView().tint(Theme.accent)
                             Spacer()
                         } else if let error {
                             Spacer()
@@ -36,7 +37,7 @@ struct SearchView: View {
                             VStack(spacing: 12) {
                                 Image(systemName: "magnifyingglass")
                                     .font(.system(size: 48))
-                                    .foregroundColor(Theme.coral)
+                                    .foregroundColor(Theme.accent)
                                 Text("Search millions of songs")
                                     .foregroundColor(Theme.textDim)
                             }
@@ -46,10 +47,38 @@ struct SearchView: View {
                 }
             }
             .navigationTitle("Search")
-            .searchable(text: $query, prompt: "Songs, albums, artists")
-            .onSubmit(of: .search) { runSearch() }
             .onChange(of: filter) { _, _ in runSearch() }
         }
+    }
+
+    /// Glass search field floating over the blurred artwork backdrop.
+    private var glassSearchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(Theme.textDim)
+            TextField("Songs, albums, artists", text: $query)
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { runSearch() }
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    results = nil
+                    error = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(Theme.textDim)
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .sonariqGlassPill()
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 
     private var filterChips: some View {
@@ -64,8 +93,10 @@ struct SearchView: View {
                             .foregroundColor(filter == f ? .black : Theme.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(filter == f ? Theme.coral : Theme.surface2)
-                            .cornerRadius(18)
+                            .background(Capsule().fill(filter == f ? Theme.accent : Color.white.opacity(0.10)))
+                            .overlay(
+                                Capsule().strokeBorder(Color.white.opacity(filter == f ? 0 : 0.18), lineWidth: 1)
+                            )
                     }
                 }
             }
@@ -84,7 +115,7 @@ struct SearchView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Top result")
                                     .font(.caption).bold()
-                                    .foregroundColor(Theme.coral)
+                                    .foregroundColor(Theme.accent)
                                 Text(top.title)
                                     .foregroundColor(Theme.text).bold()
                                     .lineLimit(1)
@@ -96,14 +127,14 @@ struct SearchView: View {
                             Spacer()
                             Image(systemName: "play.circle.fill")
                                 .font(.title)
-                                .foregroundColor(Theme.coral)
+                                .foregroundColor(Theme.accent)
                         }
                         .padding(.vertical, 4)
                     }
                 } header: {
                     Text("Top result").foregroundColor(Theme.textDim)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Color.white.opacity(0.06))
             }
 
             if !r.tracks.isEmpty {
@@ -136,7 +167,7 @@ struct SearchView: View {
                 } header: {
                     Text("Songs").foregroundColor(Theme.textDim)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Color.white.opacity(0.06))
             }
 
             if !r.items.isEmpty {
@@ -158,7 +189,7 @@ struct SearchView: View {
                                 }
                                 Spacer()
                                 Text(kindLabel(item.kind))
-                                    .foregroundColor(Theme.cyan)
+                                    .foregroundColor(Theme.accentSoft)
                                     .font(.caption).bold()
                             }
                             .padding(.vertical, 2)
@@ -167,7 +198,7 @@ struct SearchView: View {
                 } header: {
                     Text("Albums, artists & playlists").foregroundColor(Theme.textDim)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Color.white.opacity(0.06))
             }
         }
         .listStyle(.insetGrouped)

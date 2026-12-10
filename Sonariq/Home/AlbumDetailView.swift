@@ -8,7 +8,7 @@ struct AlbumDetailView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            ArtworkBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 16) {
@@ -18,7 +18,7 @@ struct AlbumDetailView: View {
                                 .font(.title2).bold()
                                 .foregroundColor(Theme.text)
                             Text(album.artist)
-                                .foregroundColor(Theme.coral)
+                                .foregroundColor(Theme.accent)
                             Text("\(album.songs.count) songs")
                                 .font(.caption)
                                 .foregroundColor(Theme.textDim)
@@ -31,10 +31,10 @@ struct AlbumDetailView: View {
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .font(.headline)
-                            .foregroundColor(.white)
+                            .foregroundColor(.black)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Theme.coral, in: Capsule())
+                            .background(Theme.accent, in: Capsule())
                     }
 
                     VStack(spacing: 2) {
@@ -79,14 +79,15 @@ struct AlbumDetailView: View {
 struct PlaylistDetailView: View {
     @EnvironmentObject var player: PlayerService
     let playlist: Playlist
+    @State private var showCoverCropper = false
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            ArtworkBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 16) {
-                        AlbumArtwork(artwork: playlist.artwork, size: 110)
+                        PlaylistCoverView(playlist: playlist, size: 110)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(playlist.name)
                                 .font(.title2).bold()
@@ -94,6 +95,17 @@ struct PlaylistDetailView: View {
                             Text("\(playlist.songs.count) songs")
                                 .font(.caption)
                                 .foregroundColor(Theme.textDim)
+                            Button {
+                                showCoverCropper = true
+                            } label: {
+                                Label("Change cover", systemImage: "photo.on.rectangle")
+                                    .font(.caption.bold())
+                                    .foregroundColor(Theme.text)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .sonariqGlassPill()
+                            }
+                            .padding(.top, 6)
                         }
                         Spacer()
                     }
@@ -103,10 +115,10 @@ struct PlaylistDetailView: View {
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .font(.headline)
-                            .foregroundColor(.white)
+                            .foregroundColor(.black)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Theme.coral, in: Capsule())
+                            .background(Theme.accent, in: Capsule())
                     }
 
                     VStack(spacing: 2) {
@@ -144,5 +156,8 @@ struct PlaylistDetailView: View {
         }
         .navigationTitle(playlist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCoverCropper) {
+            PlaylistCoverCropperView(playlist: playlist)
+        }
     }
 }

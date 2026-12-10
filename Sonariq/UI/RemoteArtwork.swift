@@ -36,7 +36,7 @@ struct RemoteThumb: View {
             .fill(Theme.surface2)
             .overlay(
                 Image(systemName: "music.note")
-                    .foregroundColor(Theme.coral)
+                    .foregroundColor(Theme.accent)
             )
     }
 }

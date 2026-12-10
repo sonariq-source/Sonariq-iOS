@@ -7,7 +7,7 @@ struct QueueView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                ArtworkBackdrop()
                 if player.queue.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "list.bullet")
@@ -31,7 +31,7 @@ struct QueueView: View {
                                     ArtworkThumb(song: song)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(song.title)
-                                            .foregroundColor(isCurrent(index) ? Theme.coral : Theme.text)
+                                            .foregroundColor(isCurrent(index) ? Theme.accent : Theme.text)
                                             .bold(isCurrent(index))
                                             .lineLimit(1)
                                         Text(song.artist)
@@ -42,12 +42,12 @@ struct QueueView: View {
                                     Spacer()
                                     if isCurrent(index) {
                                         Image(systemName: "waveform")
-                                            .foregroundColor(Theme.coral)
+                                            .foregroundColor(Theme.accent)
                                             .font(.caption)
                                     }
                                 }
                             }
-                            .listRowBackground(Theme.surface)
+                            .listRowBackground(Color.white.opacity(0.06))
                         }
                         .onMove(perform: player.move)
                         .onDelete(perform: player.remove)
@@ -57,7 +57,7 @@ struct QueueView: View {
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             EditButton()
-                                .foregroundColor(Theme.coral)
+                                .foregroundColor(Theme.accent)
                         }
                         ToolbarItem(placement: .navigationBarLeading) {
                             Button("Clear") { player.clearQueue() }

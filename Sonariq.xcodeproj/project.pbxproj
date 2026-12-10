@@ -51,7 +51,10 @@
 		A1B200000000000000000053 /* TranscriptionClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B200000000000000000052; };
 		A1B200000000000000000055 /* AiLyricsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B200000000000000000054; };
 		A1B200000000000000000057 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B200000000000000000056; };
-		A1B200000000000000000073 /* SonariqWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A1B20000000000000000005C; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,);}; };
+		A1B200000000000000000059 /* MusicHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B200000000000000000058; };
+		A1B20000000000000000005B /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20000000000000000005A; };
+		A1B20000000000000000005D /* PlaylistCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20000000000000000005C; };
+		A1B200000000000000000079 /* SonariqWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A1B200000000000000000062; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,);}; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -98,70 +101,73 @@
 		A1B200000000000000000052 /* TranscriptionClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionClient.swift; sourceTree = "<group>"; };
 		A1B200000000000000000054 /* AiLyricsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiLyricsEngine.swift; sourceTree = "<group>"; };
 		A1B200000000000000000056 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
-		A1B200000000000000000058 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A1B200000000000000000059 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
-		A1B200000000000000000082 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
-		A1B20000000000000000005A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A1B20000000000000000005B /* Sonariq.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sonariq.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A1B20000000000000000005C /* SonariqWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SonariqWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B200000000000000000058 /* MusicHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicHaptics.swift; sourceTree = "<group>"; };
+		A1B20000000000000000005A /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
+		A1B20000000000000000005C /* PlaylistCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistCover.swift; sourceTree = "<group>"; };
+		A1B20000000000000000005E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B20000000000000000005F /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		A1B200000000000000000088 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		A1B200000000000000000060 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B200000000000000000061 /* Sonariq.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sonariq.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B200000000000000000062 /* SonariqWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SonariqWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
-		A1B200000000000000000076 = {isa = PBXContainerItemProxy; containerPortal = A1B200000000000000000078; proxyType = 1; remoteGlobalIDString = A1B200000000000000000075; remoteInfo = SonariqWidget; };
+		A1B20000000000000000007C = {isa = PBXContainerItemProxy; containerPortal = A1B20000000000000000007E; proxyType = 1; remoteGlobalIDString = A1B20000000000000000007B; remoteInfo = SonariqWidget; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A1B20000000000000000006F /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A1B200000000000000000073,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000075 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A1B200000000000000000079,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A1B20000000000000000006D /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		A1B200000000000000000071 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000073 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000077 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		A1B20000000000000000005D = {isa = PBXGroup; children = (A1B20000000000000000005F, A1B200000000000000000060, A1B20000000000000000005E,); sourceTree = "<group>"; };
-		A1B20000000000000000005F /* Sonariq */ = {isa = PBXGroup; children = (A1B200000000000000000001,A1B200000000000000000003,A1B200000000000000000005,A1B200000000000000000061,A1B200000000000000000062,A1B200000000000000000063,A1B200000000000000000064,A1B200000000000000000065,A1B200000000000000000066,A1B200000000000000000067,A1B200000000000000000068,A1B200000000000000000069,A1B20000000000000000006A,A1B20000000000000000006B,A1B200000000000000000058,A1B200000000000000000059,A1B200000000000000000082,); name = Sonariq; path = Sonariq; sourceTree = "<group>"; };
-		A1B200000000000000000061 /* Models */ = {isa = PBXGroup; children = (A1B200000000000000000007,); name = Models; path = Models; sourceTree = "<group>"; };
-		A1B200000000000000000062 /* Library */ = {isa = PBXGroup; children = (A1B200000000000000000009,A1B200000000000000000021,); name = Library; path = Library; sourceTree = "<group>"; };
-		A1B200000000000000000063 /* Player */ = {isa = PBXGroup; children = (A1B20000000000000000000B,A1B20000000000000000000D,A1B200000000000000000040,); name = Player; path = Player; sourceTree = "<group>"; };
-		A1B200000000000000000064 /* Lyrics */ = {isa = PBXGroup; children = (A1B20000000000000000000F,A1B200000000000000000011,A1B200000000000000000017,A1B200000000000000000019,A1B20000000000000000001B,A1B20000000000000000001D,A1B200000000000000000050,A1B200000000000000000052,A1B200000000000000000054,); name = Lyrics; path = Lyrics; sourceTree = "<group>"; };
-		A1B200000000000000000065 /* Audio */ = {isa = PBXGroup; children = (A1B200000000000000000013,A1B200000000000000000015,); name = Audio; path = Audio; sourceTree = "<group>"; };
-		A1B200000000000000000066 /* UI */ = {isa = PBXGroup; children = (A1B20000000000000000001F,A1B200000000000000000036,A1B20000000000000000003C,A1B20000000000000000003E,A1B200000000000000000044,A1B200000000000000000056,); name = UI; path = UI; sourceTree = "<group>"; };
-		A1B200000000000000000067 /* Home */ = {isa = PBXGroup; children = (A1B200000000000000000023,A1B200000000000000000025,); name = Home; path = Home; sourceTree = "<group>"; };
-		A1B200000000000000000068 /* Queue */ = {isa = PBXGroup; children = (A1B200000000000000000027,); name = Queue; path = Queue; sourceTree = "<group>"; };
-		A1B200000000000000000069 /* LiveActivity */ = {isa = PBXGroup; children = (A1B200000000000000000029,); name = LiveActivity; path = LiveActivity; sourceTree = "<group>"; };
-		A1B20000000000000000006A /* Engine */ = {isa = PBXGroup; children = (A1B200000000000000000030,A1B200000000000000000032,A1B200000000000000000034,A1B200000000000000000042,A1B200000000000000000046,A1B200000000000000000048,A1B20000000000000000004A,A1B20000000000000000004C,A1B20000000000000000004E,); name = Engine; path = Engine; sourceTree = "<group>"; };
-		A1B20000000000000000006B /* Search */ = {isa = PBXGroup; children = (A1B200000000000000000038,A1B20000000000000000003A,); name = Search; path = Search; sourceTree = "<group>"; };
-		A1B200000000000000000060 /* SonariqWidget */ = {isa = PBXGroup; children = (A1B20000000000000000002C,A1B20000000000000000002E,A1B20000000000000000005A,); name = SonariqWidget; path = SonariqWidget; sourceTree = "<group>"; };
-		A1B20000000000000000005E /* Products */ = {isa = PBXGroup; children = (A1B20000000000000000005B, A1B20000000000000000005C,); name = Products; sourceTree = "<group>"; };
+		A1B200000000000000000063 = {isa = PBXGroup; children = (A1B200000000000000000065, A1B200000000000000000066, A1B200000000000000000064,); sourceTree = "<group>"; };
+		A1B200000000000000000065 /* Sonariq */ = {isa = PBXGroup; children = (A1B200000000000000000001,A1B200000000000000000003,A1B200000000000000000005,A1B200000000000000000067,A1B200000000000000000068,A1B200000000000000000069,A1B20000000000000000006A,A1B20000000000000000006B,A1B20000000000000000006C,A1B20000000000000000006D,A1B20000000000000000006E,A1B20000000000000000006F,A1B200000000000000000070,A1B200000000000000000071,A1B20000000000000000005E,A1B20000000000000000005F,A1B200000000000000000088,); name = Sonariq; path = Sonariq; sourceTree = "<group>"; };
+		A1B200000000000000000067 /* Models */ = {isa = PBXGroup; children = (A1B200000000000000000007,); name = Models; path = Models; sourceTree = "<group>"; };
+		A1B200000000000000000068 /* Library */ = {isa = PBXGroup; children = (A1B200000000000000000009,A1B200000000000000000021,A1B20000000000000000005C,); name = Library; path = Library; sourceTree = "<group>"; };
+		A1B200000000000000000069 /* Player */ = {isa = PBXGroup; children = (A1B20000000000000000000B,A1B20000000000000000000D,A1B200000000000000000040,A1B200000000000000000058,); name = Player; path = Player; sourceTree = "<group>"; };
+		A1B20000000000000000006A /* Lyrics */ = {isa = PBXGroup; children = (A1B20000000000000000000F,A1B200000000000000000011,A1B200000000000000000017,A1B200000000000000000019,A1B20000000000000000001B,A1B20000000000000000001D,A1B200000000000000000050,A1B200000000000000000052,A1B200000000000000000054,); name = Lyrics; path = Lyrics; sourceTree = "<group>"; };
+		A1B20000000000000000006B /* Audio */ = {isa = PBXGroup; children = (A1B200000000000000000013,A1B200000000000000000015,); name = Audio; path = Audio; sourceTree = "<group>"; };
+		A1B20000000000000000006C /* UI */ = {isa = PBXGroup; children = (A1B20000000000000000001F,A1B200000000000000000036,A1B20000000000000000003C,A1B20000000000000000003E,A1B200000000000000000044,A1B200000000000000000056,A1B20000000000000000005A,); name = UI; path = UI; sourceTree = "<group>"; };
+		A1B20000000000000000006D /* Home */ = {isa = PBXGroup; children = (A1B200000000000000000023,A1B200000000000000000025,); name = Home; path = Home; sourceTree = "<group>"; };
+		A1B20000000000000000006E /* Queue */ = {isa = PBXGroup; children = (A1B200000000000000000027,); name = Queue; path = Queue; sourceTree = "<group>"; };
+		A1B20000000000000000006F /* LiveActivity */ = {isa = PBXGroup; children = (A1B200000000000000000029,); name = LiveActivity; path = LiveActivity; sourceTree = "<group>"; };
+		A1B200000000000000000070 /* Engine */ = {isa = PBXGroup; children = (A1B200000000000000000030,A1B200000000000000000032,A1B200000000000000000034,A1B200000000000000000042,A1B200000000000000000046,A1B200000000000000000048,A1B20000000000000000004A,A1B20000000000000000004C,A1B20000000000000000004E,); name = Engine; path = Engine; sourceTree = "<group>"; };
+		A1B200000000000000000071 /* Search */ = {isa = PBXGroup; children = (A1B200000000000000000038,A1B20000000000000000003A,); name = Search; path = Search; sourceTree = "<group>"; };
+		A1B200000000000000000066 /* SonariqWidget */ = {isa = PBXGroup; children = (A1B20000000000000000002C,A1B20000000000000000002E,A1B200000000000000000060,); name = SonariqWidget; path = SonariqWidget; sourceTree = "<group>"; };
+		A1B200000000000000000064 /* Products */ = {isa = PBXGroup; children = (A1B200000000000000000061, A1B200000000000000000062,); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A1B200000000000000000074 /* Sonariq */ = {isa = PBXNativeTarget; buildConfigurationList = A1B20000000000000000007A /* Build configuration list for PBXNativeTarget "Sonariq" */; buildPhases = (A1B20000000000000000006C /* Sources */, A1B20000000000000000006D /* Frameworks */, A1B20000000000000000006E /* Resources */, A1B20000000000000000006F /* Embed App Extensions */,); buildRules = (); dependencies = (A1B200000000000000000077,); name = Sonariq; productName = Sonariq; productReference = A1B20000000000000000005B /* Sonariq.app */; productType = "com.apple.product-type.application"; };
-		A1B200000000000000000075 /* SonariqWidget */ = {isa = PBXNativeTarget; buildConfigurationList = A1B20000000000000000007B /* Build configuration list for PBXNativeTarget "SonariqWidget" */; buildPhases = (A1B200000000000000000070 /* Sources */, A1B200000000000000000071 /* Frameworks */, A1B200000000000000000072 /* Resources */,); buildRules = (); dependencies = (); name = SonariqWidget; productName = SonariqWidget; productReference = A1B20000000000000000005C /* SonariqWidget.appex */; productType = "com.apple.product-type.app-extension"; };
+		A1B20000000000000000007A /* Sonariq */ = {isa = PBXNativeTarget; buildConfigurationList = A1B200000000000000000080 /* Build configuration list for PBXNativeTarget "Sonariq" */; buildPhases = (A1B200000000000000000072 /* Sources */, A1B200000000000000000073 /* Frameworks */, A1B200000000000000000074 /* Resources */, A1B200000000000000000075 /* Embed App Extensions */,); buildRules = (); dependencies = (A1B20000000000000000007D,); name = Sonariq; productName = Sonariq; productReference = A1B200000000000000000061 /* Sonariq.app */; productType = "com.apple.product-type.application"; };
+		A1B20000000000000000007B /* SonariqWidget */ = {isa = PBXNativeTarget; buildConfigurationList = A1B200000000000000000081 /* Build configuration list for PBXNativeTarget "SonariqWidget" */; buildPhases = (A1B200000000000000000076 /* Sources */, A1B200000000000000000077 /* Frameworks */, A1B200000000000000000078 /* Resources */,); buildRules = (); dependencies = (); name = SonariqWidget; productName = SonariqWidget; productReference = A1B200000000000000000062 /* SonariqWidget.appex */; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		A1B200000000000000000078 /* Project object */ = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = A1B200000000000000000079 /* Build configuration list for PBXProject "Sonariq" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,); mainGroup = A1B20000000000000000005D; productRefGroup = A1B20000000000000000005E /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A1B200000000000000000074 /* Sonariq */, A1B200000000000000000075 /* SonariqWidget */,); };
+		A1B20000000000000000007E /* Project object */ = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = A1B20000000000000000007F /* Build configuration list for PBXProject "Sonariq" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,); mainGroup = A1B200000000000000000063; productRefGroup = A1B200000000000000000064 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A1B20000000000000000007A /* Sonariq */, A1B20000000000000000007B /* SonariqWidget */,); };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A1B20000000000000000006E /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		A1B200000000000000000072 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000074 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000078 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A1B20000000000000000006C /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1B200000000000000000002,A1B200000000000000000004,A1B200000000000000000006,A1B200000000000000000008,A1B20000000000000000000A,A1B20000000000000000000C,A1B20000000000000000000E,A1B200000000000000000010,A1B200000000000000000012,A1B200000000000000000014,A1B200000000000000000016,A1B200000000000000000018,A1B20000000000000000001A,A1B20000000000000000001C,A1B20000000000000000001E,A1B200000000000000000020,A1B200000000000000000022,A1B200000000000000000024,A1B200000000000000000026,A1B200000000000000000028,A1B20000000000000000002A,A1B200000000000000000031,A1B200000000000000000033,A1B200000000000000000035,A1B200000000000000000037,A1B200000000000000000039,A1B20000000000000000003B,A1B20000000000000000003D,A1B20000000000000000003F,A1B200000000000000000041,A1B200000000000000000043,A1B200000000000000000045,A1B200000000000000000047,A1B200000000000000000049,A1B20000000000000000004B,A1B20000000000000000004D,A1B20000000000000000004F,A1B200000000000000000051,A1B200000000000000000053,A1B200000000000000000055,A1B200000000000000000057,); runOnlyForDeploymentPostprocessing = 0; };
-		A1B200000000000000000070 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1B20000000000000000002B,A1B20000000000000000002D,A1B20000000000000000002F,); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000072 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1B200000000000000000002,A1B200000000000000000004,A1B200000000000000000006,A1B200000000000000000008,A1B20000000000000000000A,A1B20000000000000000000C,A1B20000000000000000000E,A1B200000000000000000010,A1B200000000000000000012,A1B200000000000000000014,A1B200000000000000000016,A1B200000000000000000018,A1B20000000000000000001A,A1B20000000000000000001C,A1B20000000000000000001E,A1B200000000000000000020,A1B200000000000000000022,A1B200000000000000000024,A1B200000000000000000026,A1B200000000000000000028,A1B20000000000000000002A,A1B200000000000000000031,A1B200000000000000000033,A1B200000000000000000035,A1B200000000000000000037,A1B200000000000000000039,A1B20000000000000000003B,A1B20000000000000000003D,A1B20000000000000000003F,A1B200000000000000000041,A1B200000000000000000043,A1B200000000000000000045,A1B200000000000000000047,A1B200000000000000000049,A1B20000000000000000004B,A1B20000000000000000004D,A1B20000000000000000004F,A1B200000000000000000051,A1B200000000000000000053,A1B200000000000000000055,A1B200000000000000000057,A1B200000000000000000059,A1B20000000000000000005B,A1B20000000000000000005D,); runOnlyForDeploymentPostprocessing = 0; };
+		A1B200000000000000000076 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1B20000000000000000002B,A1B20000000000000000002D,A1B20000000000000000002F,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		A1B200000000000000000077 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A1B200000000000000000075 /* SonariqWidget */; targetProxy = A1B200000000000000000076 /* PBXContainerItemProxy */; };
+		A1B20000000000000000007D /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A1B20000000000000000007B /* SonariqWidget */; targetProxy = A1B20000000000000000007C /* PBXContainerItemProxy */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		A1B20000000000000000007C /* Debug */ = {
+		A1B200000000000000000082 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -191,7 +197,7 @@
 			name = Debug;
 		};
 
-		A1B20000000000000000007D /* Release */ = {
+		A1B200000000000000000083 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -221,9 +227,9 @@
 			name = Release;
 		};
 
-		A1B20000000000000000007E /* Debug */ = {
+		A1B200000000000000000084 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B200000000000000000082 /* Secrets.xcconfig */;
+			baseConfigurationReference = A1B200000000000000000088 /* Secrets.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -254,9 +260,9 @@
 			name = Debug;
 		};
 
-		A1B20000000000000000007F /* Release */ = {
+		A1B200000000000000000085 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B200000000000000000082 /* Secrets.xcconfig */;
+			baseConfigurationReference = A1B200000000000000000088 /* Secrets.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -287,7 +293,7 @@
 			name = Release;
 		};
 
-		A1B200000000000000000080 /* Debug */ = {
+		A1B200000000000000000086 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -311,7 +317,7 @@
 			name = Debug;
 		};
 
-		A1B200000000000000000081 /* Release */ = {
+		A1B200000000000000000087 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -337,10 +343,10 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1B200000000000000000079 /* Build configuration list for PBXProject "Sonariq" */ = {isa = XCConfigurationList; buildConfigurations = (A1B20000000000000000007C /* Debug */, A1B20000000000000000007D /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A1B20000000000000000007A /* Build configuration list for PBXNativeTarget "Sonariq" */ = {isa = XCConfigurationList; buildConfigurations = (A1B20000000000000000007E /* Debug */, A1B20000000000000000007F /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A1B20000000000000000007B /* Build configuration list for PBXNativeTarget "SonariqWidget" */ = {isa = XCConfigurationList; buildConfigurations = (A1B200000000000000000080 /* Debug */, A1B200000000000000000081 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1B20000000000000000007F /* Build configuration list for PBXProject "Sonariq" */ = {isa = XCConfigurationList; buildConfigurations = (A1B200000000000000000082 /* Debug */, A1B200000000000000000083 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1B200000000000000000080 /* Build configuration list for PBXNativeTarget "Sonariq" */ = {isa = XCConfigurationList; buildConfigurations = (A1B200000000000000000084 /* Debug */, A1B200000000000000000085 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1B200000000000000000081 /* Build configuration list for PBXNativeTarget "SonariqWidget" */ = {isa = XCConfigurationList; buildConfigurations = (A1B200000000000000000086 /* Debug */, A1B200000000000000000087 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
-	rootObject = A1B200000000000000000078 /* Project object */;
+	rootObject = A1B20000000000000000007E /* Project object */;
 }

@@ -2,17 +2,18 @@ import SwiftUI
 import UIKit
 
 /// Colours pulled from a song's cover art, used to tint the vinyl player's
-/// ambient background. Falls back to Sonariq's own emerald/plum identity
-/// when a track has no artwork or its colours can't be read.
+/// ambient background — the one place colour enters the chrome, and it
+/// comes from the artwork. Falls back to monochrome grey when a track
+/// has no artwork or its colours can't be read.
 struct ArtworkPalette {
     var base: Color
     var accent: Color
     var glow: Color
 
     static let fallback = ArtworkPalette(
-        base: Color(red: 0.07, green: 0.16, blue: 0.13),
-        accent: Color(red: 0.16, green: 0.65, blue: 0.45),
-        glow: Color(red: 0.45, green: 0.30, blue: 0.65)
+        base: Color(white: 0.08),
+        accent: Color(white: 0.35),
+        glow: Color(white: 0.55)
     )
 
     /// Extracts a palette from an image: the average colour becomes the
@@ -32,8 +33,8 @@ struct ArtworkPalette {
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         var rSum = 0.0, gSum = 0.0, bSum = 0.0, count = 0.0
-        var bestSat = -1.0, accentRGB = (0.16, 0.65, 0.45)
-        var bestGlow = -1.0, glowRGB = (0.45, 0.30, 0.65)
+        var bestSat = -1.0, accentRGB = (0.35, 0.35, 0.35)
+        var bestGlow = -1.0, glowRGB = (0.55, 0.55, 0.55)
         for i in stride(from: 0, to: pixels.count, by: 4) {
             let r = Double(pixels[i]) / 255, g = Double(pixels[i + 1]) / 255
             let b = Double(pixels[i + 2]) / 255

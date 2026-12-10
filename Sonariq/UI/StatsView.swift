@@ -7,7 +7,7 @@ struct StatsView: View {
 
     var body: some View {
         ZStack {
-            LiveThemeBackground()
+            ArtworkBackdrop()
             List {
                 Section {
                     statRow("Total listening", Self.formatDuration(stats.data.totalSeconds))

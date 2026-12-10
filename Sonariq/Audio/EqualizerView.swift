@@ -8,10 +8,10 @@ struct EqualizerView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                ArtworkBackdrop()
                 VStack(spacing: 0) {
                     Toggle("Equalizer", isOn: $player.equalizer.enabled)
-                        .tint(Theme.coral)
+                        .tint(Theme.accent)
                         .foregroundColor(Theme.text)
                         .padding()
 

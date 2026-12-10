@@ -27,8 +27,8 @@ enum LiveTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// Full-bleed animated backdrop. Sits where the flat theme background used
-/// to sit; when the theme is Off it is exactly the flat background.
+/// Animated theme layer. Transparent when Off, so it composites over
+/// the blurred-artwork backdrop instead of replacing it.
 struct LiveThemeBackground: View {
     @AppStorage("liveTheme") private var storedTheme = LiveTheme.off.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,7 +37,6 @@ struct LiveThemeBackground: View {
 
     var body: some View {
         ZStack {
-            Theme.background
             if theme != .off {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
                     Canvas { context, size in

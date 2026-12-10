@@ -13,7 +13,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                LiveThemeBackground()
+                ArtworkBackdrop()
                 if authorized {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
@@ -47,9 +47,9 @@ struct HomeView: View {
 
     private var statsRow: some View {
         HStack(spacing: 12) {
-            statCard(value: "\(songs.count)", label: "Songs", color: Theme.coral)
-            statCard(value: "\(albums.count)", label: "Albums", color: Theme.orchid)
-            statCard(value: "\(artistCount)", label: "Artists", color: Theme.cyan)
+            statCard(value: "\(songs.count)", label: "Songs", color: Theme.accent)
+            statCard(value: "\(albums.count)", label: "Albums", color: Theme.accentSoft)
+            statCard(value: "\(artistCount)", label: "Artists", color: Theme.accentSoft)
         }
     }
 
@@ -105,7 +105,7 @@ struct HomeView: View {
                 ForEach(playlists) { playlist in
                     NavigationLink(value: playlist) {
                         HStack(spacing: 12) {
-                            AlbumArtwork(artwork: playlist.artwork, size: 52)
+                            PlaylistCoverView(playlist: playlist, size: 52)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name)
                                     .foregroundColor(Theme.text)
@@ -137,7 +137,7 @@ struct HomeView: View {
                 .multilineTextAlignment(.center)
             Button("Allow access") { requestAccess() }
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.coral)
+                .tint(Theme.accent)
         }
         .padding()
     }
@@ -193,7 +193,7 @@ struct AlbumArtwork: View {
                     .fill(Theme.surface2)
                     .overlay(
                         Image(systemName: "music.note")
-                            .foregroundColor(Theme.coral)
+                            .foregroundColor(Theme.accent)
                             .font(.title2)
                     )
             }

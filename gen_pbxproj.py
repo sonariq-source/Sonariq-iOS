@@ -65,6 +65,9 @@ SWIFT = [
     ("TranscriptionClient.swift", "Lyrics", [APP]),
     ("AiLyricsEngine.swift", "Lyrics", [APP]),
     ("StatsView.swift", "UI", [APP]),
+    ("MusicHaptics.swift", "Player", [APP]),
+    ("AppLock.swift", "UI", [APP]),
+    ("PlaylistCover.swift", "Library", [APP]),
 ]
 SUBGROUPS = ["Models", "Library", "Player", "Lyrics", "Audio", "UI", "Home",
              "Queue", "LiveActivity", "Engine", "Search"]

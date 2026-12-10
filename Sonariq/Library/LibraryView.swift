@@ -31,7 +31,7 @@ struct LibraryView: View {
                                     .font(.subheadline)
                             }
                         }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Color.white.opacity(0.06))
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -45,13 +45,13 @@ struct LibraryView: View {
                             .multilineTextAlignment(.center)
                         Button("Allow access") { requestAccess() }
                             .buttonStyle(.borderedProminent)
-                            .tint(Theme.coral)
+                            .tint(Theme.accent)
                     }
                     .padding()
                 }
             }
             .navigationTitle("Library")
-            .background(Theme.background.ignoresSafeArea())
+            .background(ArtworkBackdrop())
         }
         .onAppear { refreshStatus() }
     }
@@ -97,7 +97,7 @@ struct ArtworkThumb: View {
                     .fill(Theme.surface2)
                     .overlay(
                         Image(systemName: "music.note")
-                            .foregroundColor(Theme.coral)
+                            .foregroundColor(Theme.accent)
                     )
             }
         }
