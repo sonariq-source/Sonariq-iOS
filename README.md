@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Development has moved.** Sonariq for iPhone now lives in the [`apple/`](https://github.com/sonariq-source/Sonariq/tree/sonariq/apple) folder of the main [Sonariq repository](https://github.com/sonariq-source/Sonariq), and its unsigned IPA builds there in GitHub Actions. This repository is archived and read-only; its existing releases remain available for download.
+
+---
+
 <div align="center">
 
 <br/>
