@@ -41,10 +41,50 @@ enum J {
     }
 
     private static func thumbList(_ node: Any?) -> [Any]? {
-        guard let thumb = dict(node)?["thumbnail"],
-              let renderer = dict(thumb)?["musicThumbnailRenderer"],
-              let inner = dict(renderer)?["thumbnail"] else { return nil }
-        return arr(dict(inner)?["thumbnails"])
+        // Callers pass the thumbnail node itself
+        // ({musicThumbnailRenderer: {thumbnail: {thumbnails: [...]}}}), but
+        // accept the parent shape ({thumbnail: {...}}) and the bare
+        // playlist-panel shape ({thumbnails: [...]}) too. Assuming the
+        // parent shape here once made every artwork lookup miss by one
+        // "thumbnail" level and blanked artwork app-wide.
+        guard let d = dict(node) else { return nil }
+        if let renderer = dict(d["musicThumbnailRenderer"]),
+           let inner = dict(renderer["thumbnail"]) {
+            return arr(inner["thumbnails"])
+        }
+        if let thumb = dict(d["thumbnail"]) {
+            return thumbList(thumb)
+        }
+        return arr(d["thumbnails"])
+    }
+
+    /// Artwork URL for a node, upgraded to a display-worthy size, with a
+    /// videoId-derived fallback for song/video items whose renderer carried
+    /// no thumbnails.
+    static func artworkURL(_ node: Any?, videoId: String? = nil) -> URL? {
+        if let raw = lastThumb(node), let url = upgradedArtworkURL(raw) {
+            return url
+        }
+        if let videoId, !videoId.isEmpty {
+            return URL(string: "https://i.ytimg.com/vi/\(videoId)/hqdefault.jpg")
+        }
+        return nil
+    }
+
+    /// Thumbnail URLs arrive tiny (=w60-h60 and friends); ask the image
+    /// service for a size that survives the now-playing screen.
+    private static func upgradedArtworkURL(_ raw: String) -> URL? {
+        var s = raw
+        if s.hasPrefix("//") { s = "https:" + s }
+        if s.contains("googleusercontent.com") || s.contains("ggpht.com") {
+            // Trailing size spec: =w120-h120-l90-rj, =s88, -w120-h120, ...
+            if let r = s.range(of: "=[a-z][0-9].*$", options: .regularExpression) {
+                s = String(s[..<r.lowerBound]) + "=w544-h544-l90-rj"
+            } else if let r = s.range(of: "-w[0-9]+-h[0-9]+.*$", options: .regularExpression) {
+                s = String(s[..<r.lowerBound]) + "-w544-h544-l90-rj"
+            }
+        }
+        return URL(string: s)
     }
 
     /// Depth-first collection of every renderer object named `name`.
@@ -258,10 +298,10 @@ final class InnerTube {
             if let h = J.dict(header["musicDetailHeaderRenderer"]) {
                 title = J.runsText(h["title"])
                 subtitle = J.runsText(h["subtitle"])
-                if let u = J.lastThumb(h["thumbnail"]) { artwork = URL(string: u) }
+                artwork = J.artworkURL(h["thumbnail"])
             } else if let h = J.dict(header["musicImmersiveHeaderRenderer"]) {
                 title = J.runsText(h["title"])
-                if let u = J.lastThumb(h["thumbnail"]) { artwork = URL(string: u) }
+                artwork = J.artworkURL(h["thumbnail"])
             }
         }
         let renderers = J.collectRenderers(json, named: "musicResponsiveListItemRenderer")
@@ -305,12 +345,7 @@ final class InnerTube {
                     .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
                 let duration = J.str(J.dict(r["lengthText"])?["simpleText"])
                     .flatMap { Self.parseDuration($0) } ?? 0
-                // Panel thumbnails are a bare array here, not wrapped in a
-                // thumbnail renderer, so read them directly as a fallback.
-                let art = (J.lastThumb(r["thumbnail"])
-                    ?? J.arr(J.dict(r["thumbnail"])?["thumbnails"])?.last
-                        .flatMap { J.str(J.dict($0)?["url"]) })
-                    .flatMap(URL.init(string:))
+                let art = J.artworkURL(r["thumbnail"], videoId: vid)
                 tracks.append(RemoteTrack(videoId: vid, title: title, artist: artist,
                                           album: "", duration: duration, artworkURL: art,
                                           isExplicit: false))
@@ -331,7 +366,7 @@ final class InnerTube {
                 let title = J.runsText(card["title"])
                 let sub = J.runsText(card["subtitle"])
                 let (artist, duration) = parseSubtitle(sub)
-                let art = J.lastThumb(card["thumbnail"]).flatMap(URL.init(string:))
+                let art = J.artworkURL(card["thumbnail"], videoId: vid)
                 if !title.isEmpty, !vid.isEmpty {
                     topTrack = RemoteTrack(videoId: vid, title: title, artist: artist,
                                            album: "", duration: duration, artworkURL: art,
@@ -403,7 +438,7 @@ final class InnerTube {
             let ratio = size.w / size.h
             if ratio < 0.85 || ratio > 1.15 { isVideo = true }
         }
-        let art = J.lastThumb(r["thumbnail"]).flatMap(URL.init(string:))
+        let art = J.artworkURL(r["thumbnail"], videoId: videoId)
         let explicit = J.subtreeMentions(r, "MUSIC_EXPLICIT_BADGE")
         let track = RemoteTrack(videoId: videoId, title: title, artist: artist, album: "",
                                 duration: dur, artworkURL: art, isExplicit: explicit)
@@ -436,7 +471,7 @@ final class InnerTube {
         else if pageType.contains("ARTIST") { kind = .artist }
         else if pageType.contains("PLAYLIST") { kind = .playlist }
         else { kind = .other }
-        let art = J.lastThumb(r["thumbnail"]).flatMap(URL.init(string:))
+        let art = J.artworkURL(r["thumbnail"])
         return BrowseItem(browseId: browseId, title: title, subtitle: subtitle,
                           kind: kind, artworkURL: art)
     }

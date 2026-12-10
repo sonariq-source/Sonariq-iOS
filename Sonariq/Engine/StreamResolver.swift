@@ -1,5 +1,22 @@
 import Foundation
 import JavaScriptCore
+import os.log
+
+/// A resolve that exhausted the ladder: the user-facing error plus a compact
+/// per-identity diagnostic string ("IOS:LOGIN · VR:PROBE-403 · WR:CIPHER-JS")
+/// so a screenshot of the error state identifies exactly where resolution
+/// died on that network.
+struct ResolveFailure: Error, LocalizedError {
+    let underlying: StreamError
+    let diagnostics: String
+    var errorDescription: String? { underlying.errorDescription }
+}
+
+/// One ladder attempt's failure, carrying its diagnostic code.
+private struct AttemptFailure: Error {
+    let error: StreamError
+    let code: String
+}
 
 /// A verified playable stream: the URL plus the exact headers its bytes must
 /// be fetched with (googlevideo compares them against the minting request).
@@ -32,18 +49,29 @@ actor StreamResolver {
     /// app — not a secret, the same value every public client ships.
     private static let apiKey = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 
+    // Identities mirror the Android app's working client catalog verbatim
+    // (versions and user agents), since that app streams for the owner daily.
     private static let iosUA = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    private static let iosRecentUA = "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
+    private static let androidUA =
+        "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
     private static let androidMusicUA =
         "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
     private static let androidVrUA =
-        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip"
+        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    private static let androidVrLegacyUA =
+        "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)"
     private static let tvEmbeddedUA =
         "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+    private static let log = Logger(subsystem: "com.sonariq.app", category: "StreamResolver")
 
     /// One player-request identity. `context` is the client block sent
     /// verbatim (visitorData is injected per attempt); `numericId` is the
     /// X-YouTube-Client-Name header value the real client sends.
     private struct ClientIdentity {
+        /// Short code used in diagnostics ("IOS", "VR", "WR", ...).
+        let tag: String
         let name: String
         let numericId: String
         let version: String
@@ -61,9 +89,12 @@ actor StreamResolver {
 
     /// The ladder, most-preferred first. Every identity here is known to
     /// offer AAC-in-MP4 audio formats; identities that only yield
-    /// Opus/WebM are useless to this player and are not listed.
+    /// Opus/WebM are useless to this player and are not listed. Plain-URL
+    /// identities come first; the ciphered web identity is the last resort
+    /// because it additionally depends on the player-JS decipher path.
     private static let ladder: [ClientIdentity] = [
         ClientIdentity(
+            tag: "IOS",
             name: "IOS", numericId: "5", version: "21.26.4",
             userAgent: iosUA, host: "https://www.youtube.com",
             context: [
@@ -81,6 +112,25 @@ actor StreamResolver {
             sendsPlaybackContext: true
         ),
         ClientIdentity(
+            tag: "IOS2",
+            name: "IOS", numericId: "5", version: "21.29.1",
+            userAgent: iosRecentUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "IOS",
+                "clientVersion": "21.29.1",
+                "userAgent": iosRecentUA,
+                "osName": "iOS",
+                "osVersion": "18.5.22F76",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ],
+            sendsPlaybackContext: true
+        ),
+        ClientIdentity(
+            tag: "VR",
             name: "ANDROID_VR", numericId: "28", version: "1.65.10",
             userAgent: androidVrUA, host: "https://www.youtube.com",
             context: [
@@ -98,6 +148,25 @@ actor StreamResolver {
             ]
         ),
         ClientIdentity(
+            tag: "VR1",
+            name: "ANDROID_VR", numericId: "28", version: "1.43.32",
+            userAgent: androidVrLegacyUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.43.32",
+                "userAgent": androidVrLegacyUA,
+                "osName": "Android",
+                "osVersion": "12",
+                "androidSdkVersion": 31,
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ]
+        ),
+        ClientIdentity(
+            tag: "TV",
             name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", numericId: "85", version: "2.0",
             userAgent: tvEmbeddedUA, host: "https://www.youtube.com",
             context: [
@@ -111,6 +180,7 @@ actor StreamResolver {
             embedUrl: "https://www.youtube.com/"
         ),
         ClientIdentity(
+            tag: "AM",
             name: "ANDROID_MUSIC", numericId: "21", version: "8.39.42",
             userAgent: androidMusicUA, host: "https://music.youtube.com",
             context: [
@@ -128,6 +198,25 @@ actor StreamResolver {
             ]
         ),
         ClientIdentity(
+            tag: "AND",
+            name: "ANDROID", numericId: "3", version: "21.26.364",
+            userAgent: androidUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "ANDROID",
+                "clientVersion": "21.26.364",
+                "userAgent": androidUA,
+                "osName": "Android",
+                "osVersion": "15",
+                "androidSdkVersion": 35,
+                "deviceMake": "Google",
+                "deviceModel": "Pixel 9 Pro",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ]
+        ),
+        ClientIdentity(
+            tag: "WR",
             name: "WEB_REMIX", numericId: "67", version: InnerTube.webRemixVersion,
             userAgent: InnerTube.webRemixUA, host: "https://music.youtube.com",
             context: [
@@ -145,8 +234,8 @@ actor StreamResolver {
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
-        c.timeoutIntervalForRequest = 15
-        c.timeoutIntervalForResource = 30
+        c.timeoutIntervalForRequest = 10
+        c.timeoutIntervalForResource = 20
         return URLSession(configuration: c)
     }()
 
@@ -155,7 +244,9 @@ actor StreamResolver {
 
     private var cipherConfig: CipherConfig?
     private var cipherConfigTask: Task<CipherConfig?, Never>?
-    private var playerHashCache: [String: String] = [:]
+    /// The current player hash is global, not per-video; cached briefly so a
+    /// player rotation is picked up without rediscovery on every track.
+    private var cachedPlayerHash: (hash: String, at: Date)?
     private var baseJsCache: [String: String] = [:]
     /// videoIds every identity agreed are unavailable, briefly (2 min TTL).
     /// Bot-wall and network failures never land here.
@@ -165,20 +256,26 @@ actor StreamResolver {
 
     func resolve(videoId: String) async throws -> ResolvedStream {
         if let until = deadUntil[videoId], until > Date() {
-            throw StreamError.unplayable("This track isn't available right now.")
+            throw ResolveFailure(
+                underlying: .unplayable("This track isn't available right now."),
+                diagnostics: "CACHED-DEAD")
         }
         let sts = await signatureTimestamp(for: videoId)
         // The whole ladder gets a bounded budget so a fully walled network
         // lands in the player's error state instead of spinning.
-        let deadline = Date().addingTimeInterval(30)
-        var lastError: Error = StreamError.badResponse
+        let deadline = Date().addingTimeInterval(35)
+        var lastError: StreamError = .badResponse
+        var codes: [String] = []
         var answered = 0          // identities that returned a playability status
         var hardUnavailable = 0   // of those, how many said the track is gone
         var unavailableReason: String?
         var refreshedVisitor = false
 
         for (index, identity) in Self.ladder.enumerated() {
-            if index > 0, Date() > deadline { break }
+            if index > 0, Date() > deadline {
+                codes.append("\(identity.tag):SKIP-TIME")
+                continue
+            }
             do {
                 let formats = try await playerFormats(videoId: videoId, sts: sts,
                                                       identity: identity)
@@ -188,7 +285,9 @@ actor StreamResolver {
                 // this attempt, not produced a playable pick.
                 let mp4 = formats.filter { $0.mime.contains("audio/mp4") }
                 guard !mp4.isEmpty else {
-                    lastError = StreamError.unplayable("No playable audio found.")
+                    lastError = .unplayable("No playable audio found.")
+                    codes.append("\(identity.tag):NOAAC(\(formats.count))")
+                    Self.log.error("\(identity.tag, privacy: .public): OK but no AAC among \(formats.count) formats")
                     continue
                 }
                 // Highest bitrate at/under the ceiling, else the lowest
@@ -200,17 +299,27 @@ actor StreamResolver {
                 if let lowest = sorted.first, lowest.bitrate != best.bitrate {
                     picks.append(lowest)
                 }
+                var attemptCode: String?
                 for pick in picks {
                     do {
-                        let stream = try await finalize(format: pick, videoId: videoId)
+                        let stream = try await finalize(format: pick, videoId: videoId,
+                                                        tag: identity.tag)
                         deadUntil[videoId] = nil
+                        codes.append("\(identity.tag):OK")
+                        Self.log.info("resolved \(videoId, privacy: .public) via \(identity.tag, privacy: .public) [\(codes.joined(separator: " · "), privacy: .public)]")
                         return stream
-                    } catch {
+                    } catch let failure as AttemptFailure {
+                        lastError = failure.error
+                        attemptCode = failure.code
+                    } catch let error as StreamError {
                         lastError = error
+                        attemptCode = "\(identity.tag):\(Self.code(for: error))"
                     }
                 }
+                if let attemptCode { codes.append(attemptCode) }
             } catch let error as StreamError {
                 lastError = error
+                codes.append("\(identity.tag):\(Self.code(for: error))")
                 switch error {
                 case .loginRequired:
                     // A burned session stays burned: mint a fresh
@@ -229,18 +338,34 @@ actor StreamResolver {
                     break
                 }
             } catch {
-                lastError = StreamError.unreachable
+                lastError = .unreachable
+                codes.append("\(identity.tag):NET")
             }
         }
 
+        let diagnostics = codes.joined(separator: " · ")
+        Self.log.error("resolve failed \(videoId, privacy: .public) [\(diagnostics, privacy: .public)]")
         // Dead-track caching only on unanimous hard unavailability, and
         // only briefly — availability answers drift, bot-walls must not
         // poison a track that another network could play.
         if answered > 0, hardUnavailable == answered, let unavailableReason {
             deadUntil[videoId] = Date().addingTimeInterval(120)
-            throw StreamError.unplayable(unavailableReason)
+            throw ResolveFailure(underlying: .unplayable(unavailableReason),
+                                 diagnostics: diagnostics)
         }
-        throw lastError
+        throw ResolveFailure(underlying: lastError, diagnostics: diagnostics)
+    }
+
+    /// Compact diagnostic code for a stream error.
+    private static func code(for error: StreamError) -> String {
+        switch error {
+        case .badResponse: return "BADRESP"
+        case .loginRequired: return "LOGIN"
+        case .unplayable: return "UNPLAY"
+        case .decipherFailed: return "CIPHER"
+        case .refused: return "REFUSED"
+        case .unreachable: return "NET"
+        }
     }
 
     /// Reasons that mean the track itself is gone (removed, private,
@@ -307,6 +432,8 @@ actor StreamResolver {
         }
         let status = J.dict(json["playabilityStatus"])
         let state = J.str(status?["status"]) ?? ""
+        let reason = J.str(status?["reason"]) ?? ""
+        Self.log.info("\(identity.tag, privacy: .public): playability=\(state, privacy: .public) reason=\(reason, privacy: .public)")
         if state == "LOGIN_REQUIRED" {
             throw StreamError.loginRequired(J.str(status?["reason"]))
         }
@@ -314,7 +441,7 @@ actor StreamResolver {
             throw StreamError.unplayable(J.str(status?["reason"]) ?? "This track can't be played.")
         }
         let formats = J.arr(J.dict(json["streamingData"])?["adaptiveFormats"]) ?? []
-        return formats.compactMap { f -> Format? in
+        let parsed: [Format] = formats.compactMap { f -> Format? in
             guard let d = J.dict(f),
                   let mime = J.str(d["mimeType"]),
                   let bitrate = J.int(d["bitrate"]) else { return nil }
@@ -323,24 +450,30 @@ actor StreamResolver {
                           cipher: J.str(d["signatureCipher"]) ?? J.str(d["signature_cipher"]) ?? J.str(d["cipher"]),
                           loudnessDb: J.dbl(d["loudnessDb"]))
         }
+        let plain = parsed.filter { $0.url != nil }.count
+        let ciphered = parsed.filter { $0.url == nil && $0.cipher != nil }.count
+        Self.log.info("\(identity.tag, privacy: .public): \(parsed.count) formats, \(plain) plain, \(ciphered) ciphered")
+        return parsed
     }
 
     // MARK: - Finalize: decipher, n-transform, probe
 
-    private func finalize(format: Format, videoId: String) async throws -> ResolvedStream {
+    private func finalize(format: Format, videoId: String, tag: String) async throws -> ResolvedStream {
         var urlString: String
         if let u = format.url {
             urlString = u
         } else if let c = format.cipher {
-            urlString = try await decipher(cipher: c, videoId: videoId)
+            urlString = try await decipher(cipher: c, videoId: videoId, tag: tag)
         } else {
-            throw StreamError.badResponse
+            throw AttemptFailure(error: .badResponse, code: "\(tag):NOFMT")
         }
         urlString = await descrambleN(in: urlString, videoId: videoId)
         guard let components = URLComponents(string: urlString),
-              let url = components.url else { throw StreamError.badResponse }
+              let url = components.url else {
+            throw AttemptFailure(error: .badResponse, code: "\(tag):BADURL")
+        }
         let headers = Self.mediaHeaders(for: url)
-        try await probe(url: url, headers: headers)
+        try await probe(url: url, headers: headers, tag: tag)
         return ResolvedStream(url: url, headers: headers, mimeType: format.mime,
                               bitrate: format.bitrate, loudnessDb: format.loudnessDb,
                               fileExtension: "m4a")
@@ -358,8 +491,8 @@ actor StreamResolver {
         let players: [String: Entry]
     }
 
-    private func cipherConfigValue() async -> CipherConfig? {
-        if let c = cipherConfig { return c }
+    private func cipherConfigValue(forceRefresh: Bool = false) async -> CipherConfig? {
+        if !forceRefresh, let c = cipherConfig { return c }
         if let t = cipherConfigTask { return await t.value }
         let task = Task<CipherConfig?, Never> { [session] in
             do {
@@ -371,26 +504,55 @@ actor StreamResolver {
         cipherConfigTask = task
         let c = await task.value
         cipherConfigTask = nil
-        cipherConfig = c
-        return c
+        if let c { cipherConfig = c }
+        return c ?? cipherConfig
     }
 
-    /// The current base.js player hash, from the watch page.
+    private func cipherEntry(for hash: String, in config: CipherConfig) -> CipherConfig.Entry? {
+        config.players[hash]
+            ?? config.players.values.first(where: { $0.aliases?.contains(hash) == true })
+    }
+
+    /// The current base.js player hash. The watch page is the classic
+    /// source but bot-walled networks get an interstitial without any
+    /// player reference, so try the embed page and the iframe API too —
+    /// both name the player and are walled far less often.
     private func playerHash(for videoId: String) async -> String? {
-        if let h = playerHashCache[videoId] { return h }
-        do {
-            var req = URLRequest(url: URL(string: "https://www.youtube.com/watch?v=\(videoId)")!)
-            req.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
-                         forHTTPHeaderField: "User-Agent")
-            let (data, _) = try await session.data(for: req)
-            let html = String(data: data, encoding: .utf8) ?? ""
-            if let r = html.range(of: "/s/player/([\\w\\-\\.]+)/", options: .regularExpression) {
-                var h = String(html[r])
-                h = h.replacingOccurrences(of: "/s/player/", with: "").replacingOccurrences(of: "/", with: "")
-                playerHashCache[videoId] = h
-                return h
+        if let cached = cachedPlayerHash,
+           Date().timeIntervalSince(cached.at) < 6 * 3600 {
+            return cached.hash
+        }
+        let sources: [(String, String)] = [
+            ("embed", "https://www.youtube.com/embed/\(videoId)"),
+            ("iframe_api", "https://www.youtube.com/iframe_api"),
+            ("watch", "https://www.youtube.com/watch?v=\(videoId)"),
+        ]
+        for (label, urlString) in sources {
+            do {
+                var req = URLRequest(url: URL(string: urlString)!)
+                req.setValue(InnerTube.webRemixUA, forHTTPHeaderField: "User-Agent")
+                req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+                let (data, _) = try await session.data(for: req)
+                let html = String(data: data, encoding: .utf8) ?? ""
+                // Tolerate JSON-escaped slashes (\/s\/player\/...).
+                if let r = html.range(of: "\\\\?/s\\\\?/player\\\\?/([\\w\\-\\.]+)\\\\?/",
+                                      options: .regularExpression) {
+                    let raw = String(html[r])
+                    let hash = raw
+                        .replacingOccurrences(of: "\\/", with: "/")
+                        .replacingOccurrences(of: "/s/player/", with: "")
+                        .replacingOccurrences(of: "/", with: "")
+                    if !hash.isEmpty {
+                        Self.log.info("player hash \(hash, privacy: .public) via \(label, privacy: .public)")
+                        cachedPlayerHash = (hash, Date())
+                        return hash
+                    }
+                }
+                Self.log.error("player hash: no match via \(label, privacy: .public) (\(data.count) bytes)")
+            } catch {
+                Self.log.error("player hash: \(label, privacy: .public) fetch failed")
             }
-        } catch {}
+        }
         return nil
     }
 
@@ -407,53 +569,76 @@ actor StreamResolver {
 
     private func signatureTimestamp(for videoId: String) async -> Int? {
         guard let hash = await playerHash(for: videoId),
-              let config = await cipherConfigValue() else { return nil }
-        if let e = config.players[hash] ?? config.players.values.first(where: { $0.aliases?.contains(hash) == true }) {
-            return e.sts
-        }
-        return nil
+              let config = await cipherConfigValue(),
+              let entry = cipherEntry(for: hash, in: config) else { return nil }
+        return entry.sts
     }
 
     /// Deciphers a signatureCipher query string into a playable URL.
-    private func decipher(cipher: String, videoId: String) async throws -> String {
+    private func decipher(cipher: String, videoId: String, tag: String) async throws -> String {
         var comps = URLComponents()
         comps.query = cipher
         let items = comps.queryItems ?? []
         guard let s = items.first(where: { $0.name == "s" })?.value,
               let base = items.first(where: { $0.name == "url" })?.value else {
-            throw StreamError.badResponse
+            throw AttemptFailure(error: .badResponse, code: "\(tag):CIPHER-SHAPE")
         }
         let sp = items.first(where: { $0.name == "sp" })?.value ?? "sig"
-        let sig = try await descrambleSignature(s, videoId: videoId)
+        let sig = try await descrambleSignature(s, videoId: videoId, tag: tag)
         var urlComps = URLComponents(string: base) ?? URLComponents()
         var qi = urlComps.queryItems ?? []
         qi.append(URLQueryItem(name: sp, value: sig))
         urlComps.queryItems = qi
-        guard let out = urlComps.url?.absoluteString else { throw StreamError.badResponse }
+        guard let out = urlComps.url?.absoluteString else {
+            throw AttemptFailure(error: .badResponse, code: "\(tag):CIPHER-URL")
+        }
         return out
     }
 
-    /// Runs the descramble function on `s` inside JavaScriptCore.
-    private func descrambleSignature(_ s: String, videoId: String) async throws -> String {
-        guard let hash = await playerHash(for: videoId),
-              let js = await baseJs(for: hash),
-              let config = await cipherConfigValue(),
-              let entry = config.players[hash] ?? config.players.values.first(where: { $0.aliases?.contains(hash) == true }),
-              let template = entry.sig else {
-            throw StreamError.decipherFailed
+    /// Runs the descramble function on `s` inside JavaScriptCore. Each
+    /// failure stage gets its own diagnostic code: no hash discovered, no
+    /// config fetched, player missing from config, template unparsable,
+    /// or the JS itself refusing.
+    private func descrambleSignature(_ s: String, videoId: String, tag: String) async throws -> String {
+        func fail(_ stage: String) -> AttemptFailure {
+            Self.log.error("\(tag, privacy: .public): decipher failed at \(stage, privacy: .public)")
+            return AttemptFailure(error: .decipherFailed, code: "\(tag):CIPHER-\(stage)")
         }
-        // Template looks like "Tl(48,5831,INPUT)".
+        guard let hash = await playerHash(for: videoId) else { throw fail("NOHASH") }
+        guard let js = await baseJs(for: hash) else { throw fail("NOJS") }
+        guard var config = await cipherConfigValue() else { throw fail("NOCONFIG") }
+        var entry = cipherEntry(for: hash, in: config)
+        if entry == nil {
+            // The player may have rotated ahead of our cached config.
+            if let fresh = await cipherConfigValue(forceRefresh: true) {
+                config = fresh
+                entry = cipherEntry(for: hash, in: config)
+            }
+        }
+        guard let entry, let template = entry.sig else { throw fail("NOENTRY") }
+        // Template looks like "Tl(48,5831,INPUT)"; function names may
+        // contain "$" (the config ships names like "$9" and "b$").
         guard let open = template.firstIndex(of: "("), template.hasSuffix(",INPUT)") else {
-            throw StreamError.decipherFailed
+            throw fail("TEMPLATE")
         }
         let name = String(template[..<open])
         let argsStart = template.index(after: open)
         let argsEnd = template.index(template.endIndex, offsetBy: -7) // strip ",INPUT)"
-        guard argsEnd >= argsStart, name.range(of: "^\\w+$", options: .regularExpression) != nil else {
-            throw StreamError.decipherFailed
+        guard argsEnd >= argsStart,
+              name.range(of: "^[\\w$]+$", options: .regularExpression) != nil else {
+            throw fail("TEMPLATE")
         }
         let args = String(template[argsStart..<argsEnd])
-        return try await runJs(baseJs: js, call: "\(name)(\(args),__input)", input: s)
+        guard args.range(of: "^[0-9,]+$", options: .regularExpression) != nil else {
+            throw fail("TEMPLATE")
+        }
+        do {
+            let out = try await runJs(baseJs: js, call: "\(name)(\(args),__input)", input: s)
+            Self.log.info("\(tag, privacy: .public): decipher ok via \(name, privacy: .public) (player \(hash, privacy: .public))")
+            return out
+        } catch {
+            throw fail("JS")
+        }
     }
 
     /// Best-effort `n`-param transform. Skipping it doesn't break playback —
@@ -466,11 +651,14 @@ actor StreamResolver {
               let hash = await playerHash(for: videoId),
               let js = await baseJs(for: hash),
               let config = await cipherConfigValue(),
-              let entry = config.players[hash] ?? config.players.values.first(where: { $0.aliases?.contains(hash) == true }),
+              let entry = cipherEntry(for: hash, in: config),
               let nClass = entry.nClass else { return urlString }
         // nClass names the object holding the transform; try it as a function first.
-        for candidate in ["\(nClass)('\(n)')", "\(nClass).n('\(n)')"] {
-            if let out = try? await runJs(baseJs: js, call: candidate, input: n), !out.isEmpty, out != n {
+        for candidate in ["\(nClass)('__input')", "\(nClass).n('__input')"] {
+            // __input is bound by runJs; the call shapes above pass the
+            // literal token name, so substitute the bound variable.
+            let call = candidate.replacingOccurrences(of: "'__input'", with: "__input")
+            if let out = try? await runJs(baseJs: js, call: call, input: n), !out.isEmpty, out != n {
                 items[nIdx].value = out
                 comps.queryItems = items
                 return comps.url?.absoluteString ?? urlString
@@ -506,7 +694,7 @@ actor StreamResolver {
     /// Never trust a URL until bytes come back. Probes a real-sized range —
     /// googlevideo serves small ranges to a distrusted session and 403s the
     /// ranges playback actually uses.
-    private func probe(url: URL, headers: [String: String]) async throws {
+    private func probe(url: URL, headers: [String: String], tag: String) async throws {
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let length = comps?.queryItems?.first(where: { $0.name == "clen" })?.value.flatMap(Int.init)
         let chunk = Self.rangeBytes(for: url)
@@ -528,15 +716,24 @@ actor StreamResolver {
         do {
             let (data, response) = try await URLSession(configuration: config).data(for: req)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if [403, 404, 410].contains(code) { throw StreamError.refused }
-            guard (200...299).contains(code) || code == 206 else { throw StreamError.unreachable }
             let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? ""
-            guard type.hasPrefix("audio/") else { throw StreamError.refused }
-            guard data.count >= 16_384 else { throw StreamError.unreachable }
-        } catch let e as StreamError {
+            Self.log.info("\(tag, privacy: .public): probe HTTP \(code) type=\(type, privacy: .public) bytes=\(data.count)")
+            if [403, 404, 410].contains(code) {
+                throw AttemptFailure(error: .refused, code: "\(tag):PROBE-\(code)")
+            }
+            guard (200...299).contains(code) || code == 206 else {
+                throw AttemptFailure(error: .unreachable, code: "\(tag):PROBE-\(code)")
+            }
+            guard type.hasPrefix("audio/") else {
+                throw AttemptFailure(error: .refused, code: "\(tag):PROBE-TYPE")
+            }
+            guard data.count >= 16_384 else {
+                throw AttemptFailure(error: .unreachable, code: "\(tag):PROBE-SHORT")
+            }
+        } catch let e as AttemptFailure {
             throw e
         } catch {
-            throw StreamError.unreachable
+            throw AttemptFailure(error: .unreachable, code: "\(tag):PROBE-NET")
         }
     }
 
@@ -547,6 +744,7 @@ actor StreamResolver {
     static func mediaHeaders(for url: URL) -> [String: String] {
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let name = comps?.queryItems?.first(where: { $0.name == "c" })?.value?.uppercased() ?? "IOS"
+        let version = comps?.queryItems?.first(where: { $0.name == "cver" })?.value
         var headers: [String: String] = [:]
         if name.hasPrefix("WEB_REMIX") {
             headers["User-Agent"] = InnerTube.webRemixUA
@@ -559,11 +757,13 @@ actor StreamResolver {
         } else if name == "ANDROID_MUSIC" {
             headers["User-Agent"] = androidMusicUA
         } else if name == "ANDROID_VR" {
-            headers["User-Agent"] = androidVrUA
+            headers["User-Agent"] = version == "1.43.32" ? androidVrLegacyUA : androidVrUA
         } else if name.hasPrefix("TVHTML5") {
             headers["User-Agent"] = tvEmbeddedUA
         } else if name.hasPrefix("ANDROID") {
-            headers["User-Agent"] = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+            headers["User-Agent"] = androidUA
+        } else if name.hasPrefix("IOS") {
+            headers["User-Agent"] = version == "21.29.1" ? iosRecentUA : iosUA
         } else {
             headers["User-Agent"] = iosUA
         }

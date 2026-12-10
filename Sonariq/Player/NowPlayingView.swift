@@ -19,6 +19,12 @@ struct MiniPlayerView: View {
                                 .foregroundColor(Theme.coral)
                                 .font(.subheadline)
                                 .lineLimit(1)
+                            if let diag = player.bufferingDiagnostic {
+                                Text(diag)
+                                    .foregroundColor(Theme.textDim)
+                                    .font(.caption2.monospaced())
+                                    .lineLimit(2)
+                            }
                         } else {
                             Text(song.artist)
                                 .foregroundColor(Theme.textDim)
@@ -405,6 +411,12 @@ struct NowPlayingView: View {
                     .font(.caption)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
+                if let diag = player.bufferingDiagnostic {
+                    Text(diag)
+                        .foregroundColor(Theme.textDim)
+                        .font(.caption2.monospaced())
+                        .multilineTextAlignment(.center)
+                }
                 Button("Retry") { player.retryCurrent() }
                     .font(.caption.bold())
                     .foregroundColor(Theme.coral)

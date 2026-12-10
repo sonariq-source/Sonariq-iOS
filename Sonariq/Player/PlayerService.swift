@@ -26,6 +26,9 @@ final class PlayerService: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var buffering = false
     @Published private(set) var bufferingError: String?
+    /// Compact per-identity resolver diagnostic codes for the last failure,
+    /// shown under the error so a screenshot pinpoints where resolution died.
+    @Published private(set) var bufferingDiagnostic: String?
     @Published var progress: Double = 0
     @Published private(set) var currentLyrics: [LyricsLine] = []
     @Published private(set) var lyricsLoading = false
@@ -329,6 +332,7 @@ final class PlayerService: ObservableObject {
         isPlaying = false
         buffering = false
         bufferingError = nil
+        bufferingDiagnostic = nil
         consecutiveRemoteFailures = 0
         progress = 0
         currentLyrics = []
@@ -424,6 +428,7 @@ final class PlayerService: ObservableObject {
         progress = 0
         buffering = true
         bufferingError = nil
+        bufferingDiagnostic = nil
         isPlaying = false
         updateNowPlayingInfo()
         loadLyrics(for: song)
@@ -444,7 +449,8 @@ final class PlayerService: ObservableObject {
                 guard self.stillOn(song, at: index) else { return }
                 self.remoteFailed(from: index, skipCount: skipCount,
                                   message: (error as? LocalizedError)?.errorDescription
-                                      ?? "Couldn't play this track.")
+                                      ?? "Couldn't play this track.",
+                                  diagnostic: (error as? ResolveFailure)?.diagnostics)
             }
         }
     }
@@ -452,7 +458,8 @@ final class PlayerService: ObservableObject {
     /// A remote start failed. Skip ahead a few times for individually
     /// dead tracks; after that, stop on the current song with the error
     /// visible and retryable instead of spinning through the queue.
-    private func remoteFailed(from index: Int, skipCount: Int, message: String) {
+    private func remoteFailed(from index: Int, skipCount: Int, message: String,
+                              diagnostic: String? = nil) {
         consecutiveRemoteFailures += 1
         if consecutiveRemoteFailures < 3, skipCount < queue.count {
             skipAhead(from: index, skipCount: skipCount)
@@ -461,6 +468,7 @@ final class PlayerService: ObservableObject {
         buffering = false
         isPlaying = false
         bufferingError = message
+        bufferingDiagnostic = diagnostic
         updateNowPlayingInfo()
     }
 
@@ -469,6 +477,7 @@ final class PlayerService: ObservableObject {
         guard let i = currentIndex, queue.indices.contains(i) else { return }
         consecutiveRemoteFailures = 0
         bufferingError = nil
+        bufferingDiagnostic = nil
         hardStart(at: i)
     }
 
@@ -502,6 +511,7 @@ final class PlayerService: ObservableObject {
         progress = 0
         buffering = false
         bufferingError = nil
+        bufferingDiagnostic = nil
         consecutiveRemoteFailures = 0
         ensureEngineRunning()
         deck.playerNode.play()

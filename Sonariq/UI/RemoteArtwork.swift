@@ -13,7 +13,9 @@ struct RemoteThumb: View {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable()
+                        image
+                            .resizable()
+                            .scaledToFill()
                     case .failure, .empty:
                         fallback
                     @unknown default:
@@ -25,6 +27,7 @@ struct RemoteThumb: View {
             }
         }
         .frame(width: size, height: size)
+        .clipped()
         .cornerRadius(cornerRadius)
     }
 
