@@ -398,7 +398,7 @@ actor StreamResolver {
         if let js = baseJsCache[hash] { return js }
         do {
             let url = URL(string: "https://www.youtube.com/s/player/\(hash)/player_ias.vflset/en_US/base.js")!
-            let (data, _) = try await session.data(for: url)
+            let (data, _) = try await session.data(from: url)
             guard let js = String(data: data, encoding: .utf8), !js.isEmpty else { return nil }
             baseJsCache[hash] = js
             return js
