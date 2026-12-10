@@ -143,8 +143,10 @@ final class InnerTube {
     static let shared = InnerTube()
 
     private static let musicHost = "https://music.youtube.com/youtubei/v1"
-    private static let webRemixVersion = "1.20260707.12.00"
-    private static let webRemixUA =
+    /// Shared with the stream resolver's WEB_REMIX ladder identity so the
+    /// two never drift apart.
+    static let webRemixVersion = "1.20260707.12.00"
+    static let webRemixUA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
@@ -188,6 +190,15 @@ final class InnerTube {
         let v = await task.value
         visitorTask = nil
         return v
+    }
+
+    /// Drops the cached token and mints a fresh one. Used when the player
+    /// answers LOGIN_REQUIRED: the session is burned, and retrying with
+    /// the same token only repeats the refusal.
+    func refreshVisitorData() async -> String? {
+        visitorData = nil
+        visitorTask = nil
+        return await ensureVisitorData()
     }
 
     // MARK: Transport

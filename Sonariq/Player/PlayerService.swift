@@ -127,6 +127,12 @@ final class PlayerService: ObservableObject {
     private var transitionTimer: Timer?
     private var transitionFromPosition: Double = 0
 
+    /// Remote starts that failed back-to-back. A few auto-skips recover
+    /// from individually dead tracks; beyond that the failure is the
+    /// service or the network, and cycling the whole queue only spins —
+    /// the player lands in its error state instead.
+    private var consecutiveRemoteFailures = 0
+
     // Sleep timer state
     private var sleepTimer: Timer?
     private var sleepFadeTimer: Timer?
@@ -217,6 +223,12 @@ final class PlayerService: ObservableObject {
 
     func resume() {
         guard currentSong != nil, !isPlaying else { return }
+        // In the error state there is no loaded deck to resume — pressing
+        // play means "try this track again".
+        if bufferingError != nil {
+            retryCurrent()
+            return
+        }
         ensureEngineRunning()
         currentDeck.playerNode.play()
         if transitioning { idleDeck.playerNode.play() }
@@ -317,6 +329,7 @@ final class PlayerService: ObservableObject {
         isPlaying = false
         buffering = false
         bufferingError = nil
+        consecutiveRemoteFailures = 0
         progress = 0
         currentLyrics = []
         lyricsLoading = false
@@ -419,19 +432,44 @@ final class PlayerService: ObservableObject {
                 let url = try await TrackCache.shared.localFile(for: song)
                 guard self.stillOn(song, at: index),
                       let file = try? AVAudioFile(forReading: url) else {
-                    if self.stillOn(song, at: index) { self.skipAhead(from: index, skipCount: skipCount) }
+                    if self.stillOn(song, at: index) {
+                        self.remoteFailed(from: index, skipCount: skipCount,
+                                          message: "Couldn't play this track.")
+                    }
                     return
                 }
                 guard self.stillOn(song, at: index) else { return }
                 self.activate(file: file, song: song, at: index)
             } catch {
                 guard self.stillOn(song, at: index) else { return }
-                self.buffering = false
-                self.bufferingError = (error as? LocalizedError)?.errorDescription
-                    ?? "Couldn't play this track."
-                self.skipAhead(from: index, skipCount: skipCount)
+                self.remoteFailed(from: index, skipCount: skipCount,
+                                  message: (error as? LocalizedError)?.errorDescription
+                                      ?? "Couldn't play this track.")
             }
         }
+    }
+
+    /// A remote start failed. Skip ahead a few times for individually
+    /// dead tracks; after that, stop on the current song with the error
+    /// visible and retryable instead of spinning through the queue.
+    private func remoteFailed(from index: Int, skipCount: Int, message: String) {
+        consecutiveRemoteFailures += 1
+        if consecutiveRemoteFailures < 3, skipCount < queue.count {
+            skipAhead(from: index, skipCount: skipCount)
+            return
+        }
+        buffering = false
+        isPlaying = false
+        bufferingError = message
+        updateNowPlayingInfo()
+    }
+
+    /// Retries the current track from scratch after a failure.
+    func retryCurrent() {
+        guard let i = currentIndex, queue.indices.contains(i) else { return }
+        consecutiveRemoteFailures = 0
+        bufferingError = nil
+        hardStart(at: i)
     }
 
     /// True when the queue hasn't moved past this song while we were busy.
@@ -464,6 +502,7 @@ final class PlayerService: ObservableObject {
         progress = 0
         buffering = false
         bufferingError = nil
+        consecutiveRemoteFailures = 0
         ensureEngineRunning()
         deck.playerNode.play()
         isPlaying = true

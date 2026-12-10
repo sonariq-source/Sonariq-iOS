@@ -14,16 +14,29 @@ struct MiniPlayerView: View {
                         Text(song.title)
                             .foregroundColor(Theme.text)
                             .lineLimit(1)
-                        Text(song.artist)
-                            .foregroundColor(Theme.textDim)
-                            .font(.subheadline)
-                            .lineLimit(1)
+                        if let err = player.bufferingError, !player.buffering, !player.isPlaying {
+                            Text(err)
+                                .foregroundColor(Theme.coral)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                        } else {
+                            Text(song.artist)
+                                .foregroundColor(Theme.textDim)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer()
                     if player.buffering {
                         ProgressView()
                             .tint(Theme.coral)
                             .font(.title3)
+                    } else if player.bufferingError != nil, !player.isPlaying {
+                        Button { player.retryCurrent() } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .foregroundColor(Theme.coral)
+                                .font(.title3)
+                        }
                     } else {
                         Button { player.toggle() } label: {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -386,11 +399,16 @@ struct NowPlayingView: View {
                     .font(.caption)
             }
         } else if let err = player.bufferingError {
-            Text(err)
-                .foregroundColor(Theme.coral)
-                .font(.caption)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                Text(err)
+                    .foregroundColor(Theme.coral)
+                    .font(.caption)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                Button("Retry") { player.retryCurrent() }
+                    .font(.caption.bold())
+                    .foregroundColor(Theme.coral)
+            }
         }
     }
 

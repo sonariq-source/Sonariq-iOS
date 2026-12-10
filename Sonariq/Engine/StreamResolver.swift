@@ -13,31 +13,135 @@ struct ResolvedStream {
     let fileExtension: String
 }
 
-/// Turns a videoId into a URL the player can actually use, the way the
-/// engine does it: IOS player request → best AAC audio format → decipher when
-/// ciphered → probe bytes before trusting it.
+/// Turns a videoId into a URL the player can actually use: player request →
+/// best AAC audio format → decipher when ciphered → probe bytes before
+/// trusting it.
+///
+/// No single client identity is trustworthy on its own: the service
+/// bot-walls identities by version and by network, answering
+/// LOGIN_REQUIRED or handing out URLs that refuse real reads. So resolve
+/// walks a ladder of client identities — native first, then the ones known
+/// to stay answerable from hostile networks — and the first identity whose
+/// URL survives the byte probe wins. A track is only treated as dead when
+/// every identity that answered agreed it is unavailable; a bot-wall never
+/// poisons the track.
 actor StreamResolver {
     static let shared = StreamResolver()
 
-    /// YouTube's public web-client key, embedded in YouTube's own public web
+    /// The public web-client key, embedded in the service's own public web
     /// app — not a secret, the same value every public client ships.
     private static let apiKey = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 
-    private static let iosClient: [String: Any] = [
-        "clientName": "IOS",
-        "clientVersion": "21.26.4",
-        "userAgent": "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-        "osName": "iOS",
-        "osVersion": "18.3.2.22D82",
-        "deviceMake": "Apple",
-        "deviceModel": "iPhone16,2",
-        "platform": "MOBILE",
-        "hl": "en",
-        "gl": "US",
-    ]
     private static let iosUA = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
     private static let androidMusicUA =
         "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
+    private static let androidVrUA =
+        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip"
+    private static let tvEmbeddedUA =
+        "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+    /// One player-request identity. `context` is the client block sent
+    /// verbatim (visitorData is injected per attempt); `numericId` is the
+    /// X-YouTube-Client-Name header value the real client sends.
+    private struct ClientIdentity {
+        let name: String
+        let numericId: String
+        let version: String
+        let userAgent: String
+        let host: String
+        let context: [String: Any]
+        /// Embedded-player identities must name an embed page.
+        var embedUrl: String? = nil
+        /// Only some identities take a playbackContext; the rest answer
+        /// plainer requests more reliably without one.
+        var sendsPlaybackContext = false
+        /// Web identities carry Origin/Referer on the player request.
+        var webOrigin: String? = nil
+    }
+
+    /// The ladder, most-preferred first. Every identity here is known to
+    /// offer AAC-in-MP4 audio formats; identities that only yield
+    /// Opus/WebM are useless to this player and are not listed.
+    private static let ladder: [ClientIdentity] = [
+        ClientIdentity(
+            name: "IOS", numericId: "5", version: "21.26.4",
+            userAgent: iosUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "IOS",
+                "clientVersion": "21.26.4",
+                "userAgent": iosUA,
+                "osName": "iOS",
+                "osVersion": "18.3.2.22D82",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ],
+            sendsPlaybackContext: true
+        ),
+        ClientIdentity(
+            name: "ANDROID_VR", numericId: "28", version: "1.65.10",
+            userAgent: androidVrUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.65.10",
+                "userAgent": androidVrUA,
+                "osName": "Android",
+                "osVersion": "12L",
+                "androidSdkVersion": 32,
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ]
+        ),
+        ClientIdentity(
+            name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", numericId: "85", version: "2.0",
+            userAgent: tvEmbeddedUA, host: "https://www.youtube.com",
+            context: [
+                "clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                "clientVersion": "2.0",
+                "userAgent": tvEmbeddedUA,
+                "platform": "TV",
+                "hl": "en",
+                "gl": "US",
+            ],
+            embedUrl: "https://www.youtube.com/"
+        ),
+        ClientIdentity(
+            name: "ANDROID_MUSIC", numericId: "21", version: "8.39.42",
+            userAgent: androidMusicUA, host: "https://music.youtube.com",
+            context: [
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": "8.39.42",
+                "userAgent": androidMusicUA,
+                "osName": "Android",
+                "osVersion": "15",
+                "androidSdkVersion": 35,
+                "deviceMake": "Google",
+                "deviceModel": "Pixel 9 Pro",
+                "platform": "MOBILE",
+                "hl": "en",
+                "gl": "US",
+            ]
+        ),
+        ClientIdentity(
+            name: "WEB_REMIX", numericId: "67", version: InnerTube.webRemixVersion,
+            userAgent: InnerTube.webRemixUA, host: "https://music.youtube.com",
+            context: [
+                "clientName": "WEB_REMIX",
+                "clientVersion": InnerTube.webRemixVersion,
+                "userAgent": InnerTube.webRemixUA,
+                "platform": "DESKTOP",
+                "hl": "en",
+                "gl": "US",
+            ],
+            sendsPlaybackContext: true,
+            webOrigin: "https://music.youtube.com"
+        ),
+    ]
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
@@ -53,7 +157,8 @@ actor StreamResolver {
     private var cipherConfigTask: Task<CipherConfig?, Never>?
     private var playerHashCache: [String: String] = [:]
     private var baseJsCache: [String: String] = [:]
-    /// videoIds whose URLs are known-dead for a while (10 min TTL).
+    /// videoIds every identity agreed are unavailable, briefly (2 min TTL).
+    /// Bot-wall and network failures never land here.
     private var deadUntil: [String: Date] = [:]
 
     // MARK: - Resolve
@@ -63,16 +168,87 @@ actor StreamResolver {
             throw StreamError.unplayable("This track isn't available right now.")
         }
         let sts = await signatureTimestamp(for: videoId)
-        let formats = try await playerFormats(videoId: videoId, sts: sts)
-        // iOS must have AAC-in-MP4: AVAudioEngine cannot read Opus/WebM.
-        let audio = formats.filter { $0.mime.hasPrefix("audio/") }
-        let mp4 = audio.filter { $0.mime.contains("audio/mp4") }
-        let pool = mp4.isEmpty ? audio : mp4
-        guard !pool.isEmpty else { throw StreamError.unplayable("No playable audio found.") }
-        // Highest bitrate at/under the ceiling, else the lowest rung.
-        let sorted = pool.sorted { $0.bitrate < $1.bitrate }
-        let pick = sorted.last(where: { $0.bitrate / 1000 <= maxKbps }) ?? sorted.first!
-        return try await finalize(format: pick, videoId: videoId)
+        // The whole ladder gets a bounded budget so a fully walled network
+        // lands in the player's error state instead of spinning.
+        let deadline = Date().addingTimeInterval(30)
+        var lastError: Error = StreamError.badResponse
+        var answered = 0          // identities that returned a playability status
+        var hardUnavailable = 0   // of those, how many said the track is gone
+        var unavailableReason: String?
+        var refreshedVisitor = false
+
+        for (index, identity) in Self.ladder.enumerated() {
+            if index > 0, Date() > deadline { break }
+            do {
+                let formats = try await playerFormats(videoId: videoId, sts: sts,
+                                                      identity: identity)
+                answered += 1
+                // iOS must have AAC-in-MP4: AVAudioEngine cannot read
+                // Opus/WebM, so an identity offering only those has failed
+                // this attempt, not produced a playable pick.
+                let mp4 = formats.filter { $0.mime.contains("audio/mp4") }
+                guard !mp4.isEmpty else {
+                    lastError = StreamError.unplayable("No playable audio found.")
+                    continue
+                }
+                // Highest bitrate at/under the ceiling, else the lowest
+                // rung; the lowest rung is also the second chance when the
+                // best rung's URL refuses the probe.
+                let sorted = mp4.sorted { $0.bitrate < $1.bitrate }
+                let best = sorted.last(where: { $0.bitrate / 1000 <= maxKbps }) ?? sorted.first!
+                var picks = [best]
+                if let lowest = sorted.first, lowest.bitrate != best.bitrate {
+                    picks.append(lowest)
+                }
+                for pick in picks {
+                    do {
+                        let stream = try await finalize(format: pick, videoId: videoId)
+                        deadUntil[videoId] = nil
+                        return stream
+                    } catch {
+                        lastError = error
+                    }
+                }
+            } catch let error as StreamError {
+                lastError = error
+                switch error {
+                case .loginRequired:
+                    // A burned session stays burned: mint a fresh
+                    // visitorData once, then keep walking the ladder.
+                    if !refreshedVisitor {
+                        refreshedVisitor = true
+                        _ = await InnerTube.shared.refreshVisitorData()
+                    }
+                case .unplayable(let reason):
+                    answered += 1
+                    if Self.isHardUnavailable(reason) {
+                        hardUnavailable += 1
+                        unavailableReason = reason
+                    }
+                default:
+                    break
+                }
+            } catch {
+                lastError = StreamError.unreachable
+            }
+        }
+
+        // Dead-track caching only on unanimous hard unavailability, and
+        // only briefly — availability answers drift, bot-walls must not
+        // poison a track that another network could play.
+        if answered > 0, hardUnavailable == answered, let unavailableReason {
+            deadUntil[videoId] = Date().addingTimeInterval(120)
+            throw StreamError.unplayable(unavailableReason)
+        }
+        throw lastError
+    }
+
+    /// Reasons that mean the track itself is gone (removed, private,
+    /// region-locked), as opposed to this session being distrusted.
+    private static func isHardUnavailable(_ reason: String) -> Bool {
+        let r = reason.lowercased()
+        return r.contains("unavailable") || r.contains("private")
+            || r.contains("removed") || r.contains("not available")
     }
 
     // MARK: - Player request
@@ -85,23 +261,45 @@ actor StreamResolver {
         let loudnessDb: Double?
     }
 
-    private func playerFormats(videoId: String, sts: Int?) async throws -> [Format] {
-        let url = URL(string: "https://www.youtube.com/youtubei/v1/player?key=\(Self.apiKey)&prettyPrint=false")!
-        var client = Self.iosClient
-        if let v = await InnerTube.shared.ensureVisitorData() { client["visitorData"] = v }
-        var playback: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
-        if let sts { playback["signatureTimestamp"] = sts }
-        let body: [String: Any] = [
-            "context": ["client": client, "request": ["useSsl": true]],
+    private func playerFormats(videoId: String, sts: Int?,
+                               identity: ClientIdentity) async throws -> [Format] {
+        let url = URL(string: "\(identity.host)/youtubei/v1/player?key=\(Self.apiKey)&prettyPrint=false")!
+        var client = identity.context
+        let visitor = await InnerTube.shared.ensureVisitorData()
+        if let visitor { client["visitorData"] = visitor }
+        var context: [String: Any] = [
+            "client": client,
+            "user": ["lockedSafetyMode": false],
+            "request": ["useSsl": true],
+        ]
+        if let embedUrl = identity.embedUrl {
+            context["thirdParty"] = ["embedUrl": embedUrl]
+        }
+        var body: [String: Any] = [
+            "context": context,
             "videoId": videoId,
             "contentCheckOk": true,
             "racyCheckOk": true,
-            "playbackContext": ["contentPlaybackContext": playback],
         ]
+        if identity.sendsPlaybackContext {
+            var playback: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
+            if let sts { playback["signatureTimestamp"] = sts }
+            body["playbackContext"] = ["contentPlaybackContext": playback]
+        }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(Self.iosUA, forHTTPHeaderField: "User-Agent")
+        req.setValue(identity.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue(identity.numericId, forHTTPHeaderField: "X-YouTube-Client-Name")
+        req.setValue(identity.version, forHTTPHeaderField: "X-YouTube-Client-Version")
+        if let visitor {
+            req.setValue(visitor, forHTTPHeaderField: "X-Goog-Visitor-Id")
+        }
+        if let origin = identity.webOrigin {
+            req.setValue(origin, forHTTPHeaderField: "Origin")
+            req.setValue(origin, forHTTPHeaderField: "X-Origin")
+            req.setValue(origin + "/", forHTTPHeaderField: "Referer")
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await session.data(for: req)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -110,15 +308,10 @@ actor StreamResolver {
         let status = J.dict(json["playabilityStatus"])
         let state = J.str(status?["status"]) ?? ""
         if state == "LOGIN_REQUIRED" {
-            // One fresh visitorData, then one retry — a burned session stays burned.
             throw StreamError.loginRequired(J.str(status?["reason"]))
         }
         if state != "OK" {
-            let reason = J.str(status?["reason"]) ?? "This track can't be played."
-            if reason.lowercased().contains("unavailable") {
-                deadUntil[videoId] = Date().addingTimeInterval(600)
-            }
-            throw StreamError.unplayable(reason)
+            throw StreamError.unplayable(J.str(status?["reason"]) ?? "This track can't be played.")
         }
         let formats = J.arr(J.dict(json["streamingData"])?["adaptiveFormats"]) ?? []
         return formats.compactMap { f -> Format? in
@@ -144,14 +337,13 @@ actor StreamResolver {
             throw StreamError.badResponse
         }
         urlString = await descrambleN(in: urlString, videoId: videoId)
-        guard var components = URLComponents(string: urlString),
+        guard let components = URLComponents(string: urlString),
               let url = components.url else { throw StreamError.badResponse }
         let headers = Self.mediaHeaders(for: url)
         try await probe(url: url, headers: headers)
-        let ext = format.mime.contains("audio/mp4") ? "m4a" : "webm"
         return ResolvedStream(url: url, headers: headers, mimeType: format.mime,
                               bitrate: format.bitrate, loudnessDb: format.loudnessDb,
-                              fileExtension: ext)
+                              fileExtension: "m4a")
     }
 
     // MARK: - Cipher
@@ -206,7 +398,7 @@ actor StreamResolver {
         if let js = baseJsCache[hash] { return js }
         do {
             let url = URL(string: "https://www.youtube.com/s/player/\(hash)/player_ias.vflset/en_US/base.js")!
-            let (data, _) = try await session.data(from: url)
+            let (data, _) = try await session.data(for: url)
             guard let js = String(data: data, encoding: .utf8), !js.isEmpty else { return nil }
             baseJsCache[hash] = js
             return js
@@ -241,7 +433,7 @@ actor StreamResolver {
         return out
     }
 
-    /// Runs YouTube's descramble function on `s` inside JavaScriptCore.
+    /// Runs the descramble function on `s` inside JavaScriptCore.
     private func descrambleSignature(_ s: String, videoId: String) async throws -> String {
         guard let hash = await playerHash(for: videoId),
               let js = await baseJs(for: hash),
@@ -357,15 +549,19 @@ actor StreamResolver {
         let name = comps?.queryItems?.first(where: { $0.name == "c" })?.value?.uppercased() ?? "IOS"
         var headers: [String: String] = [:]
         if name.hasPrefix("WEB_REMIX") {
-            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+            headers["User-Agent"] = InnerTube.webRemixUA
             headers["Origin"] = "https://music.youtube.com"
             headers["Referer"] = "https://music.youtube.com/"
         } else if name.hasPrefix("WEB") || name == "MWEB" {
-            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+            headers["User-Agent"] = InnerTube.webRemixUA
             headers["Origin"] = "https://www.youtube.com"
             headers["Referer"] = "https://www.youtube.com/"
         } else if name == "ANDROID_MUSIC" {
             headers["User-Agent"] = androidMusicUA
+        } else if name == "ANDROID_VR" {
+            headers["User-Agent"] = androidVrUA
+        } else if name.hasPrefix("TVHTML5") {
+            headers["User-Agent"] = tvEmbeddedUA
         } else if name.hasPrefix("ANDROID") {
             headers["User-Agent"] = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
         } else {
